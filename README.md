@@ -41,8 +41,9 @@ Colab Secrets:
 | Name | What |
 |---|---|
 | `NGROK_TOKEN` | ngrok authtoken |
-| `NGROK_DOMAIN` | your reserved ngrok domain, no `https://` |
 | `PROXY_TOKEN` | the bearer token clients use — **choose once and keep it** |
+| `NGROK_DOMAIN` | your reserved ngrok domain, no `https://` |
+| `MODEL` | ollama model tag, e.g. `qwen3.8:27b-q4_K_M` |
 | `HOST_TTL_HOURS` | optional, default 11 |
 
 `PROXY_TOKEN` is deliberately fixed, not generated per session: every client is
@@ -55,6 +56,10 @@ Client side: `LOCAL_LLM_URL`, `LOCAL_LLM_TOKEN` — see `.env.example`.
 **Manually.** Open `kaggle/host.ipynb` on Kaggle with GPU + Internet on, run the UP
 cells, run DOWN when finished, then **Stop Session** in the Kaggle UI — DOWN stops the
 processes but only Stop Session stops the GPU clock.
+
+The Keepalive cell blocks on a STOP file. That is not decoration: Kaggle ends a pushed
+run the moment the last cell returns, so without it a headless `llmctl up` would come
+up and immediately die. `llmctl down` and the proxy's TTL both drop that file.
 
 **Programmatically.**
 
@@ -122,9 +127,13 @@ variables skip that check and put the credential in a header, which it can.
 
 ## Gotchas
 
-- **Secrets cannot be attached by `kernels push`.** Attach `NGROK_TOKEN`,
-  `NGROK_DOMAIN` and `PROXY_TOKEN` once in the notebook's Add-ons → Secrets, in the
-  Kaggle UI. After that `llmctl up` works headlessly.
+- **Secrets cannot be attached by `kernels push`.** Attach them once in the
+  notebook's Add-ons → Secrets, in the Kaggle UI. After that `llmctl up` works
+  headlessly.
+- Ollama's tuning in `host.py` (`OLLAMA_KV_CACHE_TYPE=q8_0`, flash attention,
+  `NUM_PARALLEL=1`, `MAX_LOADED_MODELS=1`, `KEEP_ALIVE=30m`) was arrived at by
+  measurement on a real session. `OLLAMA_MODELS` is deliberately *not* redirected to
+  `/kaggle/working`: that path is size-capped and gets saved as notebook output.
 - `enable_internet` needs a phone-verified Kaggle account.
 - `llmctl down` stops the processes, not the GPU clock. Only Stop Session in the
   Kaggle UI does that.

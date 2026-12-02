@@ -3,6 +3,7 @@
 The TTL exists so a forgotten Kaggle session cannot burn the weekly GPU quota.
 """
 import os
+import pathlib
 import signal
 import subprocess
 import threading
@@ -15,6 +16,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 TOKEN = os.environ["PROXY_TOKEN"]
 UPSTREAM = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 TTL_HOURS = float(os.environ.get("HOST_TTL_HOURS", "11"))
+STOP_FILE = os.environ.get("STOP_FILE")
 
 app = FastAPI()
 client = httpx.AsyncClient(base_url=UPSTREAM, timeout=None)
@@ -28,6 +30,8 @@ def require_token(request: Request) -> None:
 
 def teardown(reason: str) -> None:
     print(f"teardown: {reason}", flush=True)
+    if STOP_FILE:  # releases host.wait(), so the Kaggle session can end
+        pathlib.Path(STOP_FILE).touch()
     for pattern in ("ollama serve", "ngrok"):
         subprocess.run(["pkill", "-f", pattern])
     os.kill(os.getpid(), signal.SIGTERM)
@@ -78,9 +82,13 @@ async def proxy(request: Request, path: str):
     upstream = await client.send(req, stream=True)
 
     async def body_iter():
-        async for chunk in upstream.aiter_raw():
-            yield chunk
-        await upstream.aclose()
+        try:
+            async for chunk in upstream.aiter_raw():
+                yield chunk
+        except Exception as exc:  # client hung up mid-stream: normal, not an error
+            print(f"stream aborted: {exc}", flush=True)
+        finally:
+            await upstream.aclose()
 
     excluded = {"content-length", "content-encoding", "transfer-encoding", "connection"}
     out_headers = {k: v for k, v in upstream.headers.items() if k.lower() not in excluded}

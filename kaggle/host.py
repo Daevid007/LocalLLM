@@ -1,11 +1,13 @@
-"""Bring the model host up. Runs on Kaggle or Colab; one cell calls main().
+"""Bring the model host up. Runs on Kaggle or Colab; the notebook just calls main().
 
-Secrets are never in this repo. Set NGROK_TOKEN, NGROK_DOMAIN and PROXY_TOKEN as
-Kaggle Secrets (Add-ons > Secrets), Colab Secrets, or plain env vars.
+Secrets are never in this repo. Set them as Kaggle Secrets (Add-ons > Secrets),
+Colab Secrets, or plain env vars:
 
-PROXY_TOKEN must be a value you choose once and keep: every client (OpenWebUI,
-llmctl, Airflow) is configured with it, so a fresh one per session would mean
-reconfiguring all of them.
+    NGROK_TOKEN    required   ngrok authtoken
+    PROXY_TOKEN    required   bearer token every client uses -- choose once, keep it
+    NGROK_DOMAIN   required   reserved ngrok domain, without https://
+    MODEL          optional   ollama model tag, defaults to MODEL_FALLBACK below
+    HOST_TTL_HOURS optional   read by auth_proxy, defaults to 11
 """
 import os
 import pathlib
@@ -13,9 +15,21 @@ import subprocess
 import sys
 import time
 
-MODEL = os.environ.get("LLM_MODEL", "qwen3:8b-q4_K_M")
+MODEL_FALLBACK = "qwen3:8b-q4_K_M"
 PROXY_PORT = 11435
-SECRETS = ("NGROK_TOKEN", "NGROK_DOMAIN", "PROXY_TOKEN")
+
+# Tuned on a Kaggle T4x2 session: q8_0 KV cache and flash attention buy context,
+# one model and one request at a time keep it resident instead of thrashing.
+OLLAMA_ENV = {
+    "OLLAMA_HOST": "0.0.0.0:11434",
+    "OLLAMA_ORIGINS": "*",
+    "OLLAMA_CONTEXT_LENGTH": "49152",
+    "OLLAMA_NUM_PARALLEL": "1",
+    "OLLAMA_KEEP_ALIVE": "30m",
+    "OLLAMA_KV_CACHE_TYPE": "q8_0",
+    "OLLAMA_FLASH_ATTENTION": "1",
+    "OLLAMA_MAX_LOADED_MODELS": "1",
+}
 
 
 def workdir() -> pathlib.Path:
@@ -26,7 +40,11 @@ def workdir() -> pathlib.Path:
     return pathlib.Path.home() / ".localllm"
 
 
-def get_secret(name: str) -> str:
+def stop_file() -> pathlib.Path:
+    return workdir() / "STOP"
+
+
+def get_secret(name: str, default: str | None = None) -> str:
     if os.environ.get(name):
         return os.environ[name]
     try:
@@ -39,6 +57,8 @@ def get_secret(name: str) -> str:
         return userdata.get(name)
     except Exception:
         pass
+    if default is not None:
+        return default
     sys.exit(f"missing secret {name}: add it in Kaggle Add-ons > Secrets, "
              f"Colab Secrets, or export {name}=...")
 
@@ -52,12 +72,16 @@ def install() -> None:
                        shell=True, check=True)
 
 
-def main(model: str = MODEL) -> str:
+def main() -> str:
     from pyngrok import ngrok
 
-    secrets = {name: get_secret(name) for name in SECRETS}
-    work = workdir()
-    work.mkdir(parents=True, exist_ok=True)
+    ngrok_token = get_secret("NGROK_TOKEN")
+    proxy_token = get_secret("PROXY_TOKEN")
+    domain = get_secret("NGROK_DOMAIN")
+    model = get_secret("MODEL", MODEL_FALLBACK)
+
+    workdir().mkdir(parents=True, exist_ok=True)
+    stop_file().unlink(missing_ok=True)
     install()
 
     for pattern in ("ollama serve", "auth_proxy"):
@@ -65,33 +89,48 @@ def main(model: str = MODEL) -> str:
     ngrok.kill()
     time.sleep(2)
 
-    env = {**os.environ,
-           "OLLAMA_HOST": "0.0.0.0:11434",
-           "OLLAMA_ORIGINS": "*",
-           "OLLAMA_CONTEXT_LENGTH": os.environ.get("OLLAMA_CONTEXT_LENGTH", "16384"),
-           "OLLAMA_KEEP_ALIVE": "-1",
-           "OLLAMA_MODELS": str(work / "ollama-models")}
+    # No OLLAMA_MODELS override: the default cache is on fast local disk, while
+    # /kaggle/working is size-capped and gets saved as notebook output.
+    env = {**os.environ, **OLLAMA_ENV}
     subprocess.Popen(["ollama", "serve"], env=env,
                      stdout=open("/tmp/ollama.log", "w"), stderr=subprocess.STDOUT)
     time.sleep(5)
-    subprocess.run(["ollama", "pull", model], env=env, check=True)
+    pull = subprocess.run(["ollama", "pull", model], env=env,
+                          capture_output=True, text=True)
+    if pull.returncode != 0:
+        sys.exit(f"ollama pull {model} failed:\n{pull.stderr[-1000:]}")
 
-    proxy_env = {**os.environ, "PROXY_TOKEN": secrets["PROXY_TOKEN"]}
+    proxy_env = {**os.environ,
+                 "PROXY_TOKEN": proxy_token,
+                 "STOP_FILE": str(stop_file())}
     subprocess.Popen(["uvicorn", "auth_proxy:app", "--host", "0.0.0.0",
                       "--port", str(PROXY_PORT)],
                      cwd=str(pathlib.Path(__file__).parent), env=proxy_env,
                      stdout=open("/tmp/proxy.log", "w"), stderr=subprocess.STDOUT)
     time.sleep(4)
 
-    ngrok.set_auth_token(secrets["NGROK_TOKEN"])
-    tunnel = ngrok.connect(PROXY_PORT, "http", domain=secrets["NGROK_DOMAIN"],
+    ngrok.set_auth_token(ngrok_token)
+    tunnel = ngrok.connect(PROXY_PORT, "http", domain=domain,
                            host_header=f"localhost:{PROXY_PORT}")
     print(f"up: {tunnel.public_url}  model={model}")
     return tunnel.public_url
 
 
+def wait() -> None:
+    """Block so the kernel stays alive. Needed for `kaggle kernels push`, which
+    ends the session as soon as the notebook's last cell returns."""
+    print(f"serving — touch {stop_file()} or POST /admin/shutdown to stop")
+    while not stop_file().exists():
+        if not subprocess.run(["pgrep", "-f", "auth_proxy"], capture_output=True).stdout:
+            print("proxy gone — stopping")
+            return
+        time.sleep(10)
+    print("STOP seen — stopping")
+
+
 def down() -> None:
     from pyngrok import ngrok
+    stop_file().touch()
     ngrok.kill()
     for pattern in ("auth_proxy", "ollama serve"):
         subprocess.run(["pkill", "-f", pattern])
@@ -99,4 +138,9 @@ def down() -> None:
 
 
 if __name__ == "__main__":
-    down() if "--down" in sys.argv else main()
+    if "--down" in sys.argv:
+        down()
+    else:
+        main()
+        if "--wait" in sys.argv:
+            wait()
