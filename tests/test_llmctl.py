@@ -32,3 +32,17 @@ assert llmctl.score(by_id["follow-format"], "- red\n- yellow\n- blue") is True
 assert llmctl.score(by_id["follow-format"], "red, yellow, blue") is False
 
 print(f"ok — {len(cases)} cases, {sum('expect' in c or 'regex' in c for c in cases)} scored")
+
+# host.wait() must return as soon as the STOP file exists, or a pushed kernel
+# would keep billing GPU after a remote shutdown.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "kaggle"))
+import tempfile
+import host
+
+work = pathlib.Path(tempfile.mkdtemp())
+host.workdir = lambda: work
+(work / "STOP").touch()
+host.wait()  # returns immediately, or this test hangs
+assert host.stop_file() == work / "STOP"
+
+print("ok — host.wait() honours the STOP file")

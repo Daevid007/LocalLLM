@@ -23,6 +23,11 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).parent
 DEFAULT_MODEL = os.environ.get("LLM_MODEL", "qwen3:8b-q4_K_M")
+KERNEL = json.loads((ROOT / "kaggle" / "kernel-metadata.json").read_text())["id"]
+
+
+class HostDown(Exception):
+    """The endpoint did not answer. Usually means no kernel is running."""
 
 
 def call(path: str, payload: dict | None = None, timeout: int = 600) -> dict:
@@ -39,9 +44,9 @@ def call(path: str, payload: dict | None = None, timeout: int = 600) -> dict:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read() or b"{}")
     except urllib.error.HTTPError as exc:
-        sys.exit(f"{exc.code} from host: {exc.read().decode()[:300]}")
+        raise HostDown(f"{exc.code} from host: {exc.read().decode()[:300]}") from exc
     except OSError as exc:
-        sys.exit(f"host unreachable ({exc}) — is the Kaggle kernel running?")
+        raise HostDown(f"host unreachable: {exc}") from exc
 
 
 def ask(prompt: str, system: str | None = None, model: str = DEFAULT_MODEL) -> tuple[str, dict]:
@@ -96,7 +101,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="llmctl", description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("status")
+    sub.add_parser("status")  # falls back to kernel status when the host is down
     sub.add_parser("down")
     sub.add_parser("up")
 
@@ -112,7 +117,13 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.cmd == "status":
-        print(json.dumps(call("/admin/status"), indent=2))
+        try:
+            print(json.dumps(call("/admin/status"), indent=2))
+        except HostDown as exc:
+            # The useful next question is always "is the kernel even running?"
+            print(f"{exc}\n\nkernel {KERNEL}:", file=sys.stderr)
+            subprocess.run(["kaggle", "kernels", "status", KERNEL])
+            sys.exit(1)
     elif args.cmd == "down":
         print(json.dumps(call("/admin/shutdown", {}), indent=2))
     elif args.cmd == "up":
@@ -131,4 +142,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except HostDown as exc:
+        sys.exit(f"{exc}\n(no kernel running? try: llmctl status)")

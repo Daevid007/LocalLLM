@@ -75,6 +75,31 @@ Kaggle's API has no cancel call, which is why `down` goes through the host's own
 session nobody stopped; GPU quota is ~30 h/week, so a forgotten 12-hour kernel is a
 third of it.
 
+## Which Kaggle kernel `llmctl up` pushes to
+
+`kaggle/kernel-metadata.json` points at `davidsarris11/localllm-host`. Secrets on Kaggle
+are **per notebook**, so pick one:
+
+- **Keep the new kernel.** Push once to create it, then attach the four Secrets to it in
+  the Kaggle UI. One-time manual step, leaves `ollama-ngrok-openwebui` untouched.
+- **Repoint at the existing notebook.** Set `id` to
+  `davidsarris11/ollama-ngrok-openwebui`, which already has the Secrets attached — zero
+  manual setup, but the next push replaces that notebook's code. Kaggle keeps version
+  history, so it is recoverable.
+
+## OpenWebUI on the Pi
+
+Settings → Connections → **OpenAI API** (not the Ollama connection — this endpoint wants
+a bearer token):
+
+| Field | Value |
+|---|---|
+| Base URL | `https://<your-domain>.ngrok-free.dev/v1` |
+| API key | your `PROXY_TOKEN` |
+
+Because `PROXY_TOKEN` and the reserved domain are both fixed, this is configured once and
+survives every restart of the Kaggle kernel.
+
 ## From other repos
 
 ```bash
@@ -106,13 +131,19 @@ Change one of (model, system prompt) at a time and compare files. Add cases that
 work you actually delegate — the shipped ten are a starting skeleton, not a real suite.
 
 ```bash
-python3 tests/test_llmctl.py   # checks the scoring and the case file
+python3 tests/test_llmctl.py      # bench scoring, the case file, host.wait()
+python3 tests/test_auth_proxy.py  # bearer auth, route order, shutdown, STOP file
 ```
+
+Neither test needs a running host, a GPU or network.
 
 ## Kaggle API auth
 
 On the Pi, once: `kaggle auth login` (OAuth, nothing to store), or export real
 `KAGGLE_USERNAME` / `KAGGLE_KEY`.
+
+`llmctl status` shells out to the CLI when the host does not answer, so it needs these
+too.
 
 In a Claude Code cloud session the real token lives in the environment's network
 secrets and is injected by the proxy, so the CLI only needs placeholders:
