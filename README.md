@@ -44,7 +44,7 @@ Colab Secrets:
 | `PROXY_TOKEN` | the bearer token clients use — **choose once and keep it** |
 | `NGROK_DOMAIN` | your reserved ngrok domain, no `https://` |
 | `MODEL` | ollama model tag, e.g. `qwen3.8:27b-q4_K_M` |
-| `HOST_TTL_HOURS` | optional, default 2 (see the quota note below) |
+| `HOST_TTL_HOURS` | optional, default 5 (just under Kaggle's 6h session cap) |
 
 All four are required — none has a fallback, because silently substituting a different
 model would mean benchmarking something other than what you think is loaded.
@@ -86,10 +86,10 @@ llmctl ask "classify this" --system prompts/classifier.md
 llmctl down      # host tears itself down
 ```
 
-The TTL is the backstop for a session nobody stopped. Check the real budget before
-raising it — the accelerator quota API reported **21600s (6 hours)** for this account,
-not the 30 h/week commonly quoted, so the old 11-hour default was nearly twice the
-entire allowance:
+Two separate limits: **6 hours per session** (`totalTimeAllowed: 21600s` from the
+quota API, enforced by Kaggle) and **~30 hours per week** across sessions. The TTL
+default of 5h ends a run cleanly just under the session cap; the old 11h default could
+never have been reached. Current usage:
 
 ```bash
 python3 -c "from kaggle import api; from kagglesdk.kernels.types.kernels_api_service import ApiGetAcceleratorQuotaStatisticsRequest as Q; print(api.build_kaggle_client().__enter__().kernels.kernels_api_client.get_accelerator_quota_statistics(Q()))"

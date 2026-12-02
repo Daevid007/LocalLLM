@@ -51,7 +51,7 @@ runtime.
 
 `down` asks the host to tear itself down, which ends the Kaggle session cleanly, and
 falls back to cancelling the session if the host never came up. The host also
-self-destructs after `HOST_TTL_HOURS` (default 2 — the account's whole GPU quota is about 6 hours) as a backstop.
+self-destructs after `HOST_TTL_HOURS` (default 5, just under Kaggle's 6h-per-session cap; ~30h/week total) as a backstop.
 
 If `llmctl status` says the host is unreachable, say so and ask before starting one —
 starting a kernel spends the user's limited weekly GPU hours.

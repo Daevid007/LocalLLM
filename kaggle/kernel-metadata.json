@@ -12,5 +12,5 @@
   "competition_sources": [],
   "kernel_sources": [],
   "model_sources": [],
-  "session_timeout_seconds": 10800
+  "session_timeout_seconds": 21600
 }
