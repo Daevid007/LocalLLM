@@ -15,6 +15,7 @@ for it under Add-ons > Secrets. A missing one is reported with the list of those
 notebook can see, so you know which to tick.
 """
 import functools
+import importlib
 import os
 import pathlib
 import subprocess
@@ -126,10 +127,10 @@ def install() -> None:
 
 
 def main() -> str:
-    from pyngrok import ngrok
-
-    # All four, up front: a silent fallback here would mean benchmarking a
-    # different model than the one you think is loaded.
+    # Secrets first: a missing one should fail in seconds, before we spend a
+    # minute installing and several more pulling a model.
+    # All four, because a silent fallback would mean benchmarking a different
+    # model than the one you think is loaded.
     ngrok_token = get_secret("NGROK_TOKEN")
     proxy_token = get_secret("PROXY_TOKEN")
     domain = get_secret("NGROK_DOMAIN")
@@ -138,6 +139,10 @@ def main() -> str:
     workdir().mkdir(parents=True, exist_ok=True)
     stop_file().unlink(missing_ok=True)
     install()
+
+    # Only now: install() is what puts pyngrok on the path.
+    importlib.invalidate_caches()
+    from pyngrok import ngrok
 
     for pattern in ("ollama serve", "auth_proxy"):
         subprocess.run(["pkill", "-f", pattern])
@@ -184,10 +189,14 @@ def wait() -> None:
 
 
 def down() -> None:
-    from pyngrok import ngrok
+    # Must work even when the session never came up, so pyngrok may be absent.
     stop_file().touch()
-    ngrok.kill()
-    for pattern in ("auth_proxy", "ollama serve"):
+    try:
+        from pyngrok import ngrok
+        ngrok.kill()
+    except Exception as exc:
+        print(f"pyngrok unavailable ({exc}); killing by name instead")
+    for pattern in ("auth_proxy", "ollama serve", "ngrok"):
         subprocess.run(["pkill", "-f", pattern])
     print("down — now Stop Session in the Kaggle/Colab UI to stop the GPU clock")
 
