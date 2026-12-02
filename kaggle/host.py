@@ -170,8 +170,17 @@ def main() -> str:
     time.sleep(4)
 
     ngrok.set_auth_token(ngrok_token)
-    tunnel = ngrok.connect(PROXY_PORT, "http", domain=domain,
-                           host_header=f"localhost:{PROXY_PORT}")
+    # ngrok replaced agent "tunnels" with "endpoints": `domain` and `host_header`
+    # collapsed into one `url`. pyngrok installs whatever agent is current, so
+    # accept either schema instead of pinning a version. host_header is not needed
+    # in the new form -- auth_proxy already strips Host before forwarding.
+    try:
+        tunnel = ngrok.connect(PROXY_PORT, "http", url=f"https://{domain}")
+    except Exception as exc:
+        print(f"endpoint-style tunnel refused ({exc});\ntrying the legacy domain form",
+              flush=True)
+        tunnel = ngrok.connect(PROXY_PORT, "http", domain=domain,
+                               host_header=f"localhost:{PROXY_PORT}")
     print(f"up: {tunnel.public_url}  model={model}")
     return tunnel.public_url
 
