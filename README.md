@@ -46,6 +46,14 @@ Colab Secrets:
 | `MODEL` | ollama model tag, e.g. `qwen3.8:27b-q4_K_M` |
 | `HOST_TTL_HOURS` | optional, default 11 |
 
+All four are required — none has a fallback, because silently substituting a different
+model would mean benchmarking something other than what you think is loaded.
+
+**Secrets are attached per notebook, not per account.** A notebook sees the secrets
+that existed when it was created; one created later has to be ticked for it under
+Add-ons → Secrets. When a secret is missing, `host.py` prints which ones that notebook
+*can* read, so there is no guessing about what to tick.
+
 `PROXY_TOKEN` is deliberately fixed, not generated per session: every client is
 configured with it, so rotating it means reconfiguring all of them.
 
@@ -80,8 +88,9 @@ third of it.
 `davidsarris11/localllm-host`, created by `kernels push` and kept separate from the
 older `ollama-ngrok-openwebui` notebook, which is left untouched.
 
-Secrets need no per-notebook setup — they are account-scoped — so a push is all it
-takes. `push` also *runs* the kernel, so it is both deploy and start.
+`push` also *runs* the kernel, so it is both deploy and start. Secrets, though, are
+per notebook and there is no API for them: a new secret must be ticked for this
+notebook in the UI once.
 
 ## OpenWebUI on the Pi
 
@@ -154,9 +163,6 @@ variables skip that check and put the credential in a header, which it can.
 
 ## Gotchas
 
-- **Kaggle Secrets are account-scoped**, not per notebook: a newly pushed kernel can
-  read them with no attach step. Verified on a fresh kernel that had never been opened
-  in the UI.
 - **The notebook clones to `/tmp`, not `/kaggle/working`.** Everything under
   `working/` is uploaded as notebook output after every run, so a clone there means
   re-uploading this whole repo, `.git` included, each time.

@@ -3,11 +3,16 @@
 Secrets are never in this repo. Set them as Kaggle Secrets (Add-ons > Secrets),
 Colab Secrets, or plain env vars:
 
-    NGROK_TOKEN    required   ngrok authtoken
-    PROXY_TOKEN    required   bearer token every client uses -- choose once, keep it
-    NGROK_DOMAIN   required   reserved ngrok domain, without https://
-    MODEL          optional   ollama model tag, defaults to MODEL_FALLBACK below
-    HOST_TTL_HOURS optional   read by auth_proxy, defaults to 11
+    NGROK_TOKEN    ngrok authtoken
+    PROXY_TOKEN    bearer token every client uses -- choose once, keep it
+    NGROK_DOMAIN   reserved ngrok domain, without https://
+    MODEL          ollama model tag, e.g. qwen3.8:27b-q4_K_M
+    HOST_TTL_HOURS optional, read by auth_proxy, defaults to 11
+
+On Kaggle a secret is attached per notebook, not per account: a notebook sees the
+secrets that existed when it was created, but a secret created later must be ticked
+for it under Add-ons > Secrets. A missing one is reported with the list of those this
+notebook can see, so you know which to tick.
 """
 import os
 import pathlib
@@ -15,8 +20,8 @@ import subprocess
 import sys
 import time
 
-MODEL_FALLBACK = "qwen3:8b-q4_K_M"
 PROXY_PORT = 11435
+SECRETS = ("NGROK_TOKEN", "PROXY_TOKEN", "NGROK_DOMAIN", "MODEL")
 
 # Tuned on a Kaggle T4x2 session: q8_0 KV cache and flash attention buy context,
 # one model and one request at a time keep it resident instead of thrashing.
@@ -44,7 +49,7 @@ def stop_file() -> pathlib.Path:
     return workdir() / "STOP"
 
 
-def get_secret(name: str, default: str | None = None) -> str:
+def _read_secret(name: str) -> str | None:
     if os.environ.get(name):
         return os.environ[name]
     try:
@@ -57,10 +62,20 @@ def get_secret(name: str, default: str | None = None) -> str:
         return userdata.get(name)
     except Exception:
         pass
-    if default is not None:
-        return default
-    sys.exit(f"missing secret {name}: add it in Kaggle Add-ons > Secrets, "
-             f"Colab Secrets, or export {name}=...")
+    return None
+
+
+def get_secret(name: str) -> str:
+    value = _read_secret(name)
+    if value:
+        return value
+    # Name what IS readable: on Kaggle the fix is ticking this secret for this
+    # notebook, and knowing which others it already sees makes that unambiguous.
+    visible = [n for n in SECRETS if n != name and _read_secret(n)]
+    sys.exit(f"missing secret {name}\n"
+             f"  this notebook can read: {', '.join(visible) or '(none)'}\n"
+             f"  fix: open the notebook > Add-ons > Secrets and tick {name} "
+             f"(or export {name}=...)")
 
 
 def install() -> None:
@@ -75,10 +90,12 @@ def install() -> None:
 def main() -> str:
     from pyngrok import ngrok
 
+    # All four, up front: a silent fallback here would mean benchmarking a
+    # different model than the one you think is loaded.
     ngrok_token = get_secret("NGROK_TOKEN")
     proxy_token = get_secret("PROXY_TOKEN")
     domain = get_secret("NGROK_DOMAIN")
-    model = get_secret("MODEL", MODEL_FALLBACK)
+    model = get_secret("MODEL")
 
     workdir().mkdir(parents=True, exist_ok=True)
     stop_file().unlink(missing_ok=True)
