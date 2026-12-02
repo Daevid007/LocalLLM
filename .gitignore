@@ -223,3 +223,6 @@ bench/results/*.json
 
 # llmctl session id
 .llmctl-session
+
+# Real secrets for the Kaggle dataset, never committed
+kaggle/secrets-dataset/secrets.json

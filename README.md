@@ -49,17 +49,19 @@ Colab Secrets:
 All four are required — none has a fallback, because silently substituting a different
 model would mean benchmarking something other than what you think is loaded.
 
-**Secrets are per notebook, attached only in the UI, and `kernels push` detaches
-them.** The Kaggle API has no secrets field at all — not in the push request, not in
-the kernel metadata it returns — so a push replaces the notebook and leaves it with
-nothing attached, with no way to put them back programmatically.
+**Kaggle Secrets do not survive `kernels push`.** The save-kernel request has no
+field for them, so a pushed notebook comes back with none attached and someone has to
+reattach in the UI. Verified here by direct comparison — a UI run read them, the very
+next pushed run reported none, and nothing else changed — and confirmed by Kaggle's
+own issue tracker, where the request to add them to push was declined on security
+grounds.
 
-This is why `llmctl up` uses **create-session** rather than push: it starts a run on
-the notebook as it already is, so attachments survive. The notebook clones this repo at
-runtime, so code changes need no push either. Push only if the notebook's own structure
-changes, and re-tick all four afterwards.
+That rules out a headless start on Secrets alone. The fix is a **private dataset**
+attached through `dataset_sources`, which *is* part of what push sends: see
+`kaggle/secrets-dataset/`. `host.py` checks env, then Kaggle Secrets, then any
+`/kaggle/input/*/secrets.json`, so UI runs and pushed runs both work.
 
-A missing secret reports which ones the notebook *can* read, so there is nothing to
+A missing secret reports which sources the notebook *can* read, so there is nothing to
 guess.
 
 `PROXY_TOKEN` is deliberately fixed, not generated per session: every client is
@@ -97,11 +99,15 @@ python3 -c "from kaggle import api; from kagglesdk.kernels.types.kernels_api_ser
 
 ## Start, stop, deploy
 
-| Command | API call | Touches the notebook? |
+| Command | API call | Notes |
 |---|---|---|
-| `llmctl up` | `create-session` | no — Secrets survive |
-| `llmctl down` | `/admin/shutdown`, else `cancel-session` | no |
-| `llmctl deploy` | `kernels push` | **yes — detaches Secrets**, asks first |
+| `llmctl up` | `kernels push` | the only way to *execute* a notebook from the API |
+| `llmctl down` | `/admin/shutdown`, else `cancel-session` | leaves the notebook alone |
+
+There is no run-without-push endpoint. `create-session` exists but only allocates a
+session — it burns GPU and executes nothing, which cost several runs to establish.
+Kaggle's built-in scheduling is UI-only and time-based. So push *is* the start button,
+and the secrets dataset is what makes that survivable.
 
 `down` prefers the host's own shutdown route because that releases `host.wait()` and
 lets the notebook finish cleanly. It falls back to `cancel-session` using the id saved

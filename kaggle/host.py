@@ -16,6 +16,7 @@ notebook can see, so you know which to tick.
 """
 import functools
 import importlib
+import json
 import os
 import pathlib
 import subprocess
@@ -23,6 +24,7 @@ import sys
 import time
 
 PROXY_PORT = 11435
+INPUT_DIR = pathlib.Path("/kaggle/input")  # patched in tests
 SECRETS = ("NGROK_TOKEN", "PROXY_TOKEN", "NGROK_DOMAIN", "MODEL")
 
 # Tuned on a Kaggle T4x2 session: q8_0 KV cache and flash attention buy context,
@@ -74,7 +76,7 @@ def read_secrets() -> dict[str, str | None]:
     read them all together and cache, or the diagnostics lie.
     """
     values: dict[str, str | None] = {n: os.environ.get(n) or None for n in SECRETS}
-    for source in (_kaggle_secrets, _colab_secrets):
+    for source in (_kaggle_secrets, _dataset_secrets, _colab_secrets):
         wanted = [n for n, v in values.items() if not v]
         if not wanted:
             break
@@ -94,6 +96,28 @@ def _kaggle_secrets(names: list[str]) -> dict[str, str | None]:
             out[name] = client.get_secret(name) or None
         except Exception:
             out[name] = None
+    return out
+
+
+def _dataset_secrets(names: list[str]) -> dict[str, str | None]:
+    """Read an attached private dataset's secrets.json.
+
+    Kaggle Secrets cannot survive `kernels push`: the save-kernel request has no
+    field for them, so a pushed notebook comes back with none attached and someone
+    has to reattach in the UI. That makes a headless start impossible. A dataset
+    attached through `dataset_sources` in kernel-metadata.json is part of what push
+    sends, so it does survive -- which is the whole point of this source.
+    """
+    out: dict[str, str | None] = {}
+    for path in sorted(INPUT_DIR.glob("*/secrets.json")):
+        try:
+            data = json.loads(path.read_text())
+        except Exception as exc:
+            print(f"ignoring {path}: {exc}", flush=True)
+            continue
+        for name in names:
+            if not out.get(name) and data.get(name):
+                out[name] = data[name]
     return out
 
 

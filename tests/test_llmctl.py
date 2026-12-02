@@ -57,3 +57,26 @@ assert host._clean('""') is None, "a value that is only quotes is not a secret"
 assert host._clean("plain") == "plain"
 
 print("ok — secret cleaning")
+
+# A private dataset is the only credential source that survives `kernels push`,
+# so it is what makes a headless start possible. Malformed files must not take
+# the run down with them.
+ds = pathlib.Path(tempfile.mkdtemp())
+(ds / "localllm-secrets").mkdir()
+(ds / "localllm-secrets" / "secrets.json").write_text(
+    '{"NGROK_TOKEN": "tok", "PROXY_TOKEN": "bearer", "MODEL": ""}')
+(ds / "junk").mkdir()
+(ds / "junk" / "secrets.json").write_text("not json at all")
+host.INPUT_DIR = ds
+
+got = host._dataset_secrets(["NGROK_TOKEN", "PROXY_TOKEN", "NGROK_DOMAIN", "MODEL"])
+assert got["NGROK_TOKEN"] == "tok", got
+assert got["PROXY_TOKEN"] == "bearer", got
+assert not got.get("NGROK_DOMAIN"), "absent key must not be invented"
+assert not got.get("MODEL"), "empty string is not a secret"
+
+host.read_secrets.cache_clear()
+host.INPUT_DIR = pathlib.Path(tempfile.mkdtemp())  # empty: must not explode
+assert host._dataset_secrets(["NGROK_TOKEN"]) == {}
+
+print("ok — dataset secrets source")
