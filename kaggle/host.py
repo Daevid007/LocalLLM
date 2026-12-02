@@ -51,6 +51,20 @@ def stop_file() -> pathlib.Path:
     return workdir() / "STOP"
 
 
+def _clean(value: str | None) -> str | None:
+    """Strip quotes and whitespace off a secret.
+
+    Values pasted into a secrets UI routinely arrive wrapped in quotes. A single
+    trailing double-quote on NGROK_DOMAIN turned the free static domain into a
+    hostname ngrok did not recognise, and it answered "only paid plans may create
+    endpoints with custom hostnames" -- which sends you looking in entirely the
+    wrong place.
+    """
+    if not value:
+        return None
+    return value.strip().strip("\"'").strip() or None
+
+
 @functools.lru_cache(maxsize=1)
 def read_secrets() -> dict[str, str | None]:
     """Every secret, read once, with one client.
@@ -65,7 +79,7 @@ def read_secrets() -> dict[str, str | None]:
         if not wanted:
             break
         values.update(source(wanted))
-    return values
+    return {name: _clean(value) for name, value in values.items()}
 
 
 def _kaggle_secrets(names: list[str]) -> dict[str, str | None]:
@@ -133,7 +147,8 @@ def main() -> str:
     # model than the one you think is loaded.
     ngrok_token = get_secret("NGROK_TOKEN")
     proxy_token = get_secret("PROXY_TOKEN")
-    domain = get_secret("NGROK_DOMAIN")
+    domain = (get_secret("NGROK_DOMAIN")
+              .removeprefix("https://").removeprefix("http://").rstrip("/"))
     model = get_secret("MODEL")
 
     workdir().mkdir(parents=True, exist_ok=True)

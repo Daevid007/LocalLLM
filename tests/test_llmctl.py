@@ -46,3 +46,14 @@ host.wait()  # returns immediately, or this test hangs
 assert host.stop_file() == work / "STOP"
 
 print("ok — host.wait() honours the STOP file")
+
+# Secrets pasted through a UI arrive quoted; one stray quote on NGROK_DOMAIN cost
+# several GPU runs and produced a misleading "paid plans only" error from ngrok.
+assert host._clean('"example.ngrok-free.dev"') == "example.ngrok-free.dev"
+assert host._clean('example.ngrok-free.dev"') == "example.ngrok-free.dev"
+assert host._clean("  'tok-123'  ") == "tok-123"
+assert host._clean("") is None and host._clean(None) is None
+assert host._clean('""') is None, "a value that is only quotes is not a secret"
+assert host._clean("plain") == "plain"
+
+print("ok — secret cleaning")
