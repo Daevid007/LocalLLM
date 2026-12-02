@@ -39,13 +39,19 @@ giant prompt, because a mini model's quality falls off fast with context length.
 ## Start and stop the host
 
 ```bash
-llmctl up      # kaggle kernels push: starts the GPU kernel (takes a few minutes)
-llmctl down    # host tears itself down
+llmctl up      # starts the Kaggle GPU session (model pull takes a few minutes)
+llmctl down    # host tears itself down, or the session is cancelled
 ```
 
-`down` only stops the processes. The GPU clock keeps billing against the weekly quota
-until the session is stopped in the Kaggle UI, so tell the user to do that. The host
-also self-destructs after `HOST_TTL_HOURS` (default 11) as a backstop.
+`up` uses Kaggle's create-session, which does not touch the notebook. Never run
+`llmctl deploy` (`kernels push`) to start it: push detaches the notebook's Kaggle
+Secrets and the API cannot reattach them, so the next run fails and the user has to
+fix it by hand in the UI. Code changes need no push — the notebook clones the repo at
+runtime.
+
+`down` asks the host to tear itself down, which ends the Kaggle session cleanly, and
+falls back to cancelling the session if the host never came up. The host also
+self-destructs after `HOST_TTL_HOURS` (default 11) as a backstop.
 
 If `llmctl status` says the host is unreachable, say so and ask before starting one —
 starting a kernel spends the user's limited weekly GPU hours.

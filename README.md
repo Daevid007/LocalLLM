@@ -49,11 +49,18 @@ Colab Secrets:
 All four are required — none has a fallback, because silently substituting a different
 model would mean benchmarking something other than what you think is loaded.
 
-**Secrets are attached per notebook, and a new notebook inherits none of them.** A
-kernel created by `kernels push` starts with zero secrets attached, whatever already
-exists on the account — tick all four for it once under Add-ons → Secrets. There is no
-API for this; it is the one irreducible manual step. A missing secret reports which
-ones the notebook *can* read, so there is nothing to guess.
+**Secrets are per notebook, attached only in the UI, and `kernels push` detaches
+them.** The Kaggle API has no secrets field at all — not in the push request, not in
+the kernel metadata it returns — so a push replaces the notebook and leaves it with
+nothing attached, with no way to put them back programmatically.
+
+This is why `llmctl up` uses **create-session** rather than push: it starts a run on
+the notebook as it already is, so attachments survive. The notebook clones this repo at
+runtime, so code changes need no push either. Push only if the notebook's own structure
+changes, and re-tick all four afterwards.
+
+A missing secret reports which ones the notebook *can* read, so there is nothing to
+guess.
 
 `PROXY_TOKEN` is deliberately fixed, not generated per session: every client is
 configured with it, so rotating it means reconfiguring all of them.
@@ -79,19 +86,21 @@ llmctl ask "classify this" --system prompts/classifier.md
 llmctl down      # host tears itself down
 ```
 
-Kaggle's API has no cancel call, which is why `down` goes through the host's own
-`/admin/shutdown` route rather than the Kaggle API. The TTL is the backstop for a
-session nobody stopped; GPU quota is ~30 h/week, so a forgotten 12-hour kernel is a
-third of it.
+The TTL is the backstop for a session nobody stopped; GPU quota is ~30 h/week, so a
+forgotten 12-hour kernel is a third of it.
 
-## Which Kaggle kernel `llmctl up` pushes to
+## Start, stop, deploy
 
-`davidsarris11/localllm-host`, created by `kernels push` and kept separate from the
-older `ollama-ngrok-openwebui` notebook, which is left untouched.
+| Command | API call | Touches the notebook? |
+|---|---|---|
+| `llmctl up` | `create-session` | no — Secrets survive |
+| `llmctl down` | `/admin/shutdown`, else `cancel-session` | no |
+| `llmctl deploy` | `kernels push` | **yes — detaches Secrets**, asks first |
 
-`push` also *runs* the kernel, so it is both deploy and start. Secrets are the
-exception: per notebook, no API, so all four must be ticked for this notebook in the
-UI once before the first successful run.
+`down` prefers the host's own shutdown route because that releases `host.wait()` and
+lets the notebook finish cleanly. It falls back to `cancel-session` using the id saved
+in `.llmctl-session`, which is the only way to stop a session that died before the
+proxy came up — during a long model pull, for instance.
 
 ## OpenWebUI on the Pi
 
@@ -172,5 +181,5 @@ variables skip that check and put the credential in a header, which it can.
   measurement on a real session. `OLLAMA_MODELS` is deliberately *not* redirected to
   `/kaggle/working`: that path is size-capped and gets saved as notebook output.
 - `enable_internet` needs a phone-verified Kaggle account.
-- `llmctl down` stops the processes, not the GPU clock. Only Stop Session in the
-  Kaggle UI does that.
+- A manual DOWN cell run stops the processes but not the GPU clock — use Stop Session
+  in the Kaggle UI, or `llmctl down`, which cancels the session properly.

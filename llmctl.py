@@ -7,8 +7,8 @@
     llmctl status
     llmctl ask "summarise this" --system prompts/summarizer.md
     llmctl bench --system prompts/summarizer.md
-    llmctl up          # kaggle kernels push: starts the GPU kernel
-    llmctl down        # tells the host to tear itself down
+    llmctl up          # start the Kaggle GPU session (does not touch the notebook)
+    llmctl down        # tear the host down, or cancel the session if it never came up
 """
 import argparse
 import json
@@ -24,6 +24,7 @@ import urllib.request
 ROOT = pathlib.Path(__file__).parent
 DEFAULT_MODEL = os.environ.get("LLM_MODEL", "qwen3:8b-q4_K_M")
 KERNEL = json.loads((ROOT / "kaggle" / "kernel-metadata.json").read_text())["id"]
+SESSION_FILE = ROOT / ".llmctl-session"  # so `down` can cancel a session that never came up
 
 
 class HostDown(Exception):
@@ -97,13 +98,73 @@ def bench(args) -> None:
     print(f"wrote {out}")
 
 
+def _kaggle_client():
+    """The Kaggle SDK client, authenticated the way the CLI does."""
+    from kaggle import api  # imported here so ask/bench/status stay stdlib-only
+    return api.build_kaggle_client()
+
+
+def up() -> None:
+    """Start a session on the existing kernel.
+
+    create-session, NOT `kernels push`: pushing replaces the notebook and wipes
+    its attached Kaggle Secrets, which the API cannot set back. Verified the hard
+    way -- the code itself comes from git at runtime, so pushing is almost never
+    what you want.
+    """
+    from kagglesdk.kernels.types.kernels_api_service import ApiCreateKernelSessionRequest
+
+    request = ApiCreateKernelSessionRequest()
+    request.slug = KERNEL
+    request.machine_shape = os.environ.get("KAGGLE_MACHINE", "NvidiaTeslaT4")
+    request.enable_internet = True
+    with _kaggle_client() as client:
+        operation = client.kernels.kernels_api_client.create_kernel_session(request)
+    session_id = json.loads(str(operation)).get("metadata", {}).get("kernelSessionId")
+    if session_id:
+        SESSION_FILE.write_text(str(session_id))
+    print(f"started session {session_id} on {KERNEL}\n"
+          f"model pull takes a few minutes — `llmctl status` until it answers")
+
+
+def down() -> None:
+    """Ask the host to tear itself down; cancel the Kaggle session if it cannot."""
+    try:
+        print(json.dumps(call("/admin/shutdown", {}), indent=2))
+        return
+    except HostDown as exc:
+        print(f"{exc}\nhost not answering — cancelling the Kaggle session instead",
+              file=sys.stderr)
+
+    if not SESSION_FILE.exists():
+        sys.exit(f"no session id in {SESSION_FILE}; stop it in the Kaggle UI")
+    from kagglesdk.kernels.types.kernels_api_service import ApiCancelKernelSessionRequest
+
+    request = ApiCancelKernelSessionRequest()
+    request.kernel_session_id = int(SESSION_FILE.read_text().strip())
+    with _kaggle_client() as client:
+        print(client.kernels.kernels_api_client.cancel_kernel_session(request))
+    SESSION_FILE.unlink(missing_ok=True)
+
+
+def deploy() -> None:
+    """Push the notebook itself. Rarely needed, and it costs you the Secrets."""
+    print("WARNING: push replaces the notebook and detaches its Kaggle Secrets.\n"
+          "You must re-tick all four under Add-ons > Secrets afterwards.\n"
+          "The notebook clones this repo at runtime, so code changes need no push.")
+    if input("push anyway? [y/N] ").strip().lower() != "y":
+        sys.exit("cancelled")
+    subprocess.run(["kaggle", "kernels", "push", "-p", str(ROOT / "kaggle")], check=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="llmctl", description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status")  # falls back to kernel status when the host is down
-    sub.add_parser("down")
-    sub.add_parser("up")
+    sub.add_parser("down")    # /admin/shutdown, else cancel the Kaggle session
+    sub.add_parser("up")      # create-session on the existing kernel
+    sub.add_parser("deploy")  # push the notebook; detaches Secrets, asks first
 
     p_ask = sub.add_parser("ask")
     p_ask.add_argument("prompt")
@@ -125,12 +186,11 @@ def main() -> None:
             subprocess.run(["kaggle", "kernels", "status", KERNEL])
             sys.exit(1)
     elif args.cmd == "down":
-        print(json.dumps(call("/admin/shutdown", {}), indent=2))
+        down()
     elif args.cmd == "up":
-        # No Kaggle API call cancels a kernel, which is why `down` goes through
-        # the host's own shutdown route instead.
-        subprocess.run(["kaggle", "kernels", "push", "-p", str(ROOT / "kaggle")], check=True)
-        print("pushed — `kaggle kernels status` to watch it, then `llmctl status`")
+        up()
+    elif args.cmd == "deploy":
+        deploy()
     elif args.cmd == "ask":
         system = pathlib.Path(args.system).read_text() if args.system else None
         output, usage = ask(args.prompt, system, args.model)
