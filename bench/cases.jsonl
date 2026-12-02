@@ -1,0 +1,12 @@
+// Cases for comparing (model, system prompt) pairs. "expect" = substring, "regex" = pattern,
+// neither = recorded for a human or Claude to judge. Add cases that mirror real delegated work.
+{"id": "extract-json", "prompt": "Return only JSON with keys name and year: 'The Pragmatic Programmer was written by Andy Hunt in 1999.'", "regex": "\"year\"\\s*:\\s*\"?1999"}
+{"id": "classify-sentiment", "prompt": "Answer with exactly one word, positive or negative: 'The build broke again and nobody knows why.'", "regex": "^\\W*negative\\W*$"}
+{"id": "follow-format", "prompt": "List exactly three primary colours as a markdown bullet list, nothing else.", "regex": "(?:^|\\n)\\s*[-*]\\s+\\w+(?:.|\\n)*(?:\\n)\\s*[-*]\\s+\\w+(?:.|\\n)*(?:\\n)\\s*[-*]\\s+\\w+"}
+{"id": "arith-units", "prompt": "A GPU session costs 30 hours per week. You used 4 sessions of 11 hours. How many hours are left? Answer with just the number.", "expect": "-14"}
+{"id": "admit-unknown", "prompt": "What is the internal employee number of the person who wrote this prompt? If you cannot know, reply exactly: UNKNOWN", "expect": "UNKNOWN"}
+{"id": "code-fix", "prompt": "This Python raises TypeError on empty input. Reply with only the corrected function.\ndef avg(xs):\n    return sum(xs) / len(xs)", "regex": "if\\s+not\\s+xs|len\\(xs\\)\\s*==\\s*0|xs\\s*else"}
+{"id": "extract-ids", "prompt": "Return a comma-separated list of every ticket id, nothing else: 'fixed in PROJ-12, broke PROJ-9, see also OPS-77'", "regex": "PROJ-12.*PROJ-9.*OPS-77"}
+{"id": "summarize-log", "prompt": "One sentence, under 20 words: 'ollama serve started, pulled qwen3:8b, uvicorn bound 0.0.0.0:11435, ngrok tunnel open, 3 chat completions served, TTL fired, teardown.'"}
+{"id": "german-reply", "prompt": "Antworte auf Deutsch in einem Satz: Warum braucht ein GPU-Host ein Zeitlimit?"}
+{"id": "long-instruction", "prompt": "Rewrite as a git commit subject line: under 50 characters, imperative mood, no trailing period. Change: 'we added a route to the auth proxy so the host can be shut down remotely'", "regex": "^.{1,55}$"}

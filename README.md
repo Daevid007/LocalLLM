@@ -1,2 +1,105 @@
 # LocalLLM
-Run LLMs/SLMs locally or in Jupyter Sessions and host them via tailscale and ngrok
+
+Self-hosted mini model on a free Kaggle GPU, reachable as a stable OpenAI-compatible
+HTTPS endpoint. One host, many clients: OpenWebUI on the Raspberry Pi, `llmctl`, Claude
+Code, Airflow DAGs, and any other repo that wants a cheap local model.
+
+```
+Kaggle GPU kernel                                  clients
+┌──────────────────────────────┐                   ┌─────────────────────┐
+│ ollama  :11434               │                   │ OpenWebUI (Pi)      │
+│   └─ auth_proxy :11435 ──────┼── ngrok ────────► │ llmctl / Claude Code│
+│      bearer auth, TTL,       │   reserved domain │ Airflow, Trading,   │
+│      /admin/shutdown         │   (stable URL)    │ Kickbase, SmartHome │
+└──────────────────────────────┘                   └─────────────────────┘
+```
+
+The contract is just **a URL and a bearer token**. Nothing imports anything from this
+repo; sibling repos point the `openai` SDK at `LOCAL_LLM_URL` and are done.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `kaggle/host.py` | brings up ollama + proxy + tunnel; `--down` tears it back down |
+| `kaggle/auth_proxy.py` | bearer-auth reverse proxy, `/admin/status`, `/admin/shutdown`, wall-clock TTL |
+| `kaggle/host.ipynb` | thin notebook: pulls this repo and runs `host.py` |
+| `kaggle/kernel-metadata.json` | lets `kaggle kernels push` start the kernel headlessly |
+| `llmctl.py` | stdlib-only CLI: `status`, `ask`, `bench`, `up`, `down` |
+| `bench/` | `cases.jsonl` + results, for comparing models and system prompts |
+| `prompts/` | system prompts for delegated work |
+| `.claude/skills/local-llm/` | Skill telling Claude when and how to delegate |
+
+Logic lives in `.py` files, not notebook cells, so it is reviewable and diffable. The
+notebook only clones this repo and runs it — change the code here, re-run the UP cell.
+
+## Secrets
+
+Nothing secret is in this repo. Host side, as **Kaggle Secrets** (Add-ons → Secrets) or
+Colab Secrets:
+
+| Name | What |
+|---|---|
+| `NGROK_TOKEN` | ngrok authtoken |
+| `NGROK_DOMAIN` | your reserved ngrok domain, no `https://` |
+| `PROXY_TOKEN` | the bearer token clients use — **choose once and keep it** |
+| `HOST_TTL_HOURS` | optional, default 11 |
+
+`PROXY_TOKEN` is deliberately fixed, not generated per session: every client is
+configured with it, so rotating it means reconfiguring all of them.
+
+Client side: `LOCAL_LLM_URL`, `LOCAL_LLM_TOKEN` — see `.env.example`.
+
+## Runbook
+
+**Manually.** Open `kaggle/host.ipynb` on Kaggle with GPU + Internet on, run the UP
+cells, run DOWN when finished, then **Stop Session** in the Kaggle UI — DOWN stops the
+processes but only Stop Session stops the GPU clock.
+
+**Programmatically.**
+
+```bash
+llmctl up        # kaggle kernels push → starts the GPU kernel
+llmctl status    # up? which model loaded? how long until the TTL?
+llmctl ask "classify this" --system prompts/classifier.md
+llmctl down      # host tears itself down
+```
+
+Kaggle's API has no cancel call, which is why `down` goes through the host's own
+`/admin/shutdown` route rather than the Kaggle API. The TTL is the backstop for a
+session nobody stopped; GPU quota is ~30 h/week, so a forgotten 12-hour kernel is a
+third of it.
+
+## From other repos
+
+```bash
+pip install openai
+export LOCAL_LLM_URL=... LOCAL_LLM_TOKEN=...
+```
+
+```python
+from openai import OpenAI
+llm = OpenAI(base_url=f"{os.environ['LOCAL_LLM_URL']}/v1",
+             api_key=os.environ["LOCAL_LLM_TOKEN"])
+```
+
+To give Claude Code the Skill in every repo on the Pi:
+
+```bash
+ln -s ~/repos/LocalLLM/.claude/skills/local-llm ~/.claude/skills/local-llm
+```
+
+## Benchmarking
+
+```bash
+llmctl bench --system prompts/summarizer.md --model qwen3:8b-q4_K_M
+```
+
+Scores `bench/cases.jsonl` by substring or regex where a case states an expectation, and
+records the rest for a human or Claude to judge. Results land in `bench/results/`.
+Change one of (model, system prompt) at a time and compare files. Add cases that mirror
+work you actually delegate — the shipped ten are a starting skeleton, not a real suite.
+
+```bash
+python3 tests/test_llmctl.py   # checks the scoring and the case file
+```

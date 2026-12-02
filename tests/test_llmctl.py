@@ -1,0 +1,34 @@
+"""One runnable check: the bench scoring and case file are sane.
+
+    python3 tests/test_llmctl.py
+"""
+import pathlib
+import re
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+import llmctl
+
+cases = llmctl.load_cases(pathlib.Path(__file__).parent.parent / "bench" / "cases.jsonl")
+
+assert cases, "no cases loaded — comment stripping too greedy?"
+assert all("id" in c and "prompt" in c for c in cases), "every case needs id and prompt"
+assert len({c["id"] for c in cases}) == len(cases), "duplicate case ids"
+for case in cases:
+    if "regex" in case:
+        re.compile(case["regex"])
+
+assert llmctl.score({"expect": "UNKNOWN"}, "  unknown  ") is True
+assert llmctl.score({"expect": "UNKNOWN"}, "I think it is 42") is False
+assert llmctl.score({"regex": r"^\W*negative\W*$"}, "negative") is True
+assert llmctl.score({"regex": r"^\W*negative\W*$"}, "it is negative overall") is False
+assert llmctl.score({"prompt": "x"}, "anything") is None, "judge-only cases must not score"
+
+# the real case regexes must match a plausible good answer and reject a bad one
+by_id = {c["id"]: c for c in cases}
+assert llmctl.score(by_id["extract-json"], '{"name": "Andy Hunt", "year": 1999}') is True
+assert llmctl.score(by_id["extract-json"], '{"name": "Andy Hunt", "year": 2001}') is False
+assert llmctl.score(by_id["follow-format"], "- red\n- yellow\n- blue") is True
+assert llmctl.score(by_id["follow-format"], "red, yellow, blue") is False
+
+print(f"ok — {len(cases)} cases, {sum('expect' in c or 'regex' in c for c in cases)} scored")

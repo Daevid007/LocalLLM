@@ -1,0 +1,62 @@
+---
+name: local-llm
+description: Delegate bulk or mechanical text work to the self-hosted mini model (Ollama on a Kaggle GPU, reached over a bearer-authed ngrok endpoint) instead of doing it yourself, and start, check or stop that host. Use when a task means running the same small transformation over many inputs — summarising, classifying, extracting fields, rewriting, triaging logs or diffs — or when the user mentions the local model, the mini model, the Kaggle host, llmctl, or asks to benchmark or compare local models and system prompts. Not for tasks needing judgement, correctness you must stand behind, or the repo's own code reasoning.
+---
+
+# Local mini model
+
+The model is **not** a Claude Code subagent — subagents run Claude models only. It is a
+tool you call. Treat it as a cheap, fast, unreliable junior: good at volume, bad at judgement.
+
+## Delegate / don't
+
+| Delegate | Keep yourself |
+|---|---|
+| Same transformation over 10+ inputs | One-off reasoning |
+| Summarising logs, diffs, docs for your own consumption | Anything the user reads verbatim |
+| First-pass classification or field extraction | Security, money, destructive calls |
+| Draft text you will then check | Code you will commit unreviewed |
+
+Always verify structured output before acting on it. The model will confidently
+invent fields; the prompts in `prompts/` push back on that but do not prevent it.
+
+## Use it
+
+Requires `LOCAL_LLM_URL` and `LOCAL_LLM_TOKEN` (see `.env.example`). From any repo:
+
+```bash
+llmctl status                                    # is the host up, how long until its TTL
+llmctl ask "<prompt>" --system prompts/extractor.md
+```
+
+Pick the system prompt by shape of work: `prompts/summarizer.md`,
+`prompts/extractor.md`, `prompts/classifier.md`. Write a new one in `prompts/` rather
+than inlining a long system message, so it can be benchmarked.
+
+For many inputs, loop in Bash and keep each call small — one input per call beats one
+giant prompt, because a mini model's quality falls off fast with context length.
+
+## Start and stop the host
+
+```bash
+llmctl up      # kaggle kernels push: starts the GPU kernel (takes a few minutes)
+llmctl down    # host tears itself down
+```
+
+`down` only stops the processes. The GPU clock keeps billing against the weekly quota
+until the session is stopped in the Kaggle UI, so tell the user to do that. The host
+also self-destructs after `HOST_TTL_HOURS` (default 11) as a backstop.
+
+If `llmctl status` says the host is unreachable, say so and ask before starting one —
+starting a kernel spends the user's limited weekly GPU hours.
+
+## Compare models and prompts
+
+```bash
+llmctl bench --system prompts/summarizer.md --model qwen3:8b-q4_K_M
+```
+
+Runs `bench/cases.jsonl`, scores by substring or regex where a case states one, and
+writes a result file under `bench/results/`. Cases with no expectation are recorded for
+you to judge. When comparing, change one of (model, system prompt) at a time and compare
+result files; add cases that mirror the real work being delegated.
