@@ -77,15 +77,11 @@ third of it.
 
 ## Which Kaggle kernel `llmctl up` pushes to
 
-`kaggle/kernel-metadata.json` points at `davidsarris11/localllm-host`. Secrets on Kaggle
-are **per notebook**, so pick one:
+`davidsarris11/localllm-host`, created by `kernels push` and kept separate from the
+older `ollama-ngrok-openwebui` notebook, which is left untouched.
 
-- **Keep the new kernel.** Push once to create it, then attach the four Secrets to it in
-  the Kaggle UI. One-time manual step, leaves `ollama-ngrok-openwebui` untouched.
-- **Repoint at the existing notebook.** Set `id` to
-  `davidsarris11/ollama-ngrok-openwebui`, which already has the Secrets attached — zero
-  manual setup, but the next push replaces that notebook's code. Kaggle keeps version
-  history, so it is recoverable.
+Secrets need no per-notebook setup — they are account-scoped — so a push is all it
+takes. `push` also *runs* the kernel, so it is both deploy and start.
 
 ## OpenWebUI on the Pi
 
@@ -158,9 +154,12 @@ variables skip that check and put the credential in a header, which it can.
 
 ## Gotchas
 
-- **Secrets cannot be attached by `kernels push`.** Attach them once in the
-  notebook's Add-ons → Secrets, in the Kaggle UI. After that `llmctl up` works
-  headlessly.
+- **Kaggle Secrets are account-scoped**, not per notebook: a newly pushed kernel can
+  read them with no attach step. Verified on a fresh kernel that had never been opened
+  in the UI.
+- **The notebook clones to `/tmp`, not `/kaggle/working`.** Everything under
+  `working/` is uploaded as notebook output after every run, so a clone there means
+  re-uploading this whole repo, `.git` included, each time.
 - Ollama's tuning in `host.py` (`OLLAMA_KV_CACHE_TYPE=q8_0`, flash attention,
   `NUM_PARALLEL=1`, `MAX_LOADED_MODELS=1`, `KEEP_ALIVE=30m`) was arrived at by
   measurement on a real session. `OLLAMA_MODELS` is deliberately *not* redirected to
