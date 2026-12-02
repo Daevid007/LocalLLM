@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 TOKEN = os.environ["PROXY_TOKEN"]
 UPSTREAM = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-TTL_HOURS = float(os.environ.get("HOST_TTL_HOURS", "11"))
+TTL_HOURS = float(os.environ.get("HOST_TTL_HOURS", "2"))
 STOP_FILE = os.environ.get("STOP_FILE")
 
 app = FastAPI()
