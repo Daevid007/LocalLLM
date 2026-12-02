@@ -14,6 +14,7 @@ secrets that existed when it was created, but a secret created later must be tic
 for it under Add-ons > Secrets. A missing one is reported with the list of those this
 notebook can see, so you know which to tick.
 """
+import functools
 import os
 import pathlib
 import subprocess
@@ -49,31 +50,61 @@ def stop_file() -> pathlib.Path:
     return workdir() / "STOP"
 
 
-def _read_secret(name: str) -> str | None:
-    if os.environ.get(name):
-        return os.environ[name]
+@functools.lru_cache(maxsize=1)
+def read_secrets() -> dict[str, str | None]:
+    """Every secret, read once, with one client.
+
+    Kaggle's UserSecretsClient does not survive being rebuilt and re-queried --
+    a second pass returns nothing for secrets that read fine on the first. So
+    read them all together and cache, or the diagnostics lie.
+    """
+    values: dict[str, str | None] = {n: os.environ.get(n) or None for n in SECRETS}
+    for source in (_kaggle_secrets, _colab_secrets):
+        wanted = [n for n, v in values.items() if not v]
+        if not wanted:
+            break
+        values.update(source(wanted))
+    return values
+
+
+def _kaggle_secrets(names: list[str]) -> dict[str, str | None]:
     try:
         from kaggle_secrets import UserSecretsClient
-        return UserSecretsClient().get_secret(name)
+        client = UserSecretsClient()
     except Exception:
-        pass
+        return {}
+    out: dict[str, str | None] = {}
+    for name in names:
+        try:
+            out[name] = client.get_secret(name) or None
+        except Exception:
+            out[name] = None
+    return out
+
+
+def _colab_secrets(names: list[str]) -> dict[str, str | None]:
     try:
         from google.colab import userdata
-        return userdata.get(name)
     except Exception:
-        pass
-    return None
+        return {}
+    out: dict[str, str | None] = {}
+    for name in names:
+        try:
+            out[name] = userdata.get(name) or None
+        except Exception:
+            out[name] = None
+    return out
 
 
 def get_secret(name: str) -> str:
-    value = _read_secret(name)
-    if value:
-        return value
+    values = read_secrets()
+    if values.get(name):
+        return values[name]  # type: ignore[return-value]
     # Name what IS readable: on Kaggle the fix is ticking this secret for this
     # notebook, and knowing which others it already sees makes that unambiguous.
-    visible = [n for n in SECRETS if n != name and _read_secret(n)]
+    have = [n for n, v in values.items() if v]
     sys.exit(f"missing secret {name}\n"
-             f"  this notebook can read: {', '.join(visible) or '(none)'}\n"
+             f"  this notebook can read: {', '.join(have) or '(none)'}\n"
              f"  fix: open the notebook > Add-ons > Secrets and tick {name} "
              f"(or export {name}=...)")
 
