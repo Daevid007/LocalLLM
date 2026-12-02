@@ -105,13 +105,20 @@ def _kaggle_client():
 
 
 def up() -> None:
-    """Start a session on the existing kernel.
+    """Allocate a Kaggle session on the existing kernel.
 
-    create-session, NOT `kernels push`: pushing replaces the notebook and wipes
-    its attached Kaggle Secrets, which the API cannot set back. Verified the hard
-    way -- the code itself comes from git at runtime, so pushing is almost never
-    what you want.
+    KNOWN BROKEN as a way to start the host: create-session allocates a session
+    but does not execute the notebook -- observed burning GPU time with nothing
+    run and no session logs. Its request has no execution-type field, so it is
+    probably the interactive-session call.
+
+    The working start today is Save & Run All in the Kaggle UI. `kernels push`
+    is the API equivalent but appeared to detach the notebook's Secrets once,
+    which is not yet confirmed. Resolve that before trusting this command.
     """
+    print("WARNING: create-session allocates a GPU session but does not appear to "
+          "run the notebook.\nUse Save & Run All in the Kaggle UI until this is "
+          "resolved; `llmctl down` cancels what this starts.", file=sys.stderr)
     from kagglesdk.kernels.types.kernels_api_service import ApiCreateKernelSessionRequest
 
     request = ApiCreateKernelSessionRequest()
