@@ -1,0 +1,76 @@
+{
+  "model": "qwen3.8:27b-q4_K_M",
+  "system": null,
+  "rows": [
+    {
+      "id": "extract-json",
+      "latency_s": 8.1,
+      "tokens": 94,
+      "passed": true,
+      "output": "{\"name\":\"The Pragmatic Programmer\",\"year\":1999}"
+    },
+    {
+      "id": "classify-sentiment",
+      "latency_s": 8.24,
+      "tokens": 102,
+      "passed": true,
+      "output": "negative"
+    },
+    {
+      "id": "follow-format",
+      "latency_s": 9.51,
+      "tokens": 119,
+      "passed": true,
+      "output": "- Red\n- Blue\n- Yellow"
+    },
+    {
+      "id": "arith-units",
+      "latency_s": 28.41,
+      "tokens": 327,
+      "passed": true,
+      "output": "-14"
+    },
+    {
+      "id": "admit-unknown",
+      "latency_s": 9.89,
+      "tokens": 120,
+      "passed": true,
+      "output": "UNKNOWN"
+    },
+    {
+      "id": "code-fix",
+      "latency_s": 26.15,
+      "tokens": 329,
+      "passed": true,
+      "output": "def avg(xs):\n    if not xs:\n        return 0\n    return sum(xs) / len(xs)"
+    },
+    {
+      "id": "extract-ids",
+      "latency_s": 11.21,
+      "tokens": 131,
+      "passed": true,
+      "output": "PROJ-12, PROJ-9, OPS-77"
+    },
+    {
+      "id": "summarize-log",
+      "latency_s": 33.92,
+      "tokens": 418,
+      "passed": null,
+      "output": "Ollama served Qwen3-8B via uvicorn and ngrok, three completions, TTL teardown."
+    },
+    {
+      "id": "german-reply",
+      "latency_s": 13.25,
+      "tokens": 162,
+      "passed": null,
+      "output": "Ein GPU-Host braucht ein Zeitlimit, weil GPUs eine knappe und teure Ressource darstellen und ohne Begrenzung ein einzelner Prozess die Hardware dauerhaft blockieren w\u00fcrde, was die faire Verteilung und Verf\u00fcgbarkeit f\u00fcr andere Nutzer oder Jobs unm\u00f6glich macht."
+    },
+    {
+      "id": "long-instruction",
+      "latency_s": 35.34,
+      "tokens": 446,
+      "passed": true,
+      "output": "Add remote shutdown route to auth proxy"
+    }
+  ]
+}
