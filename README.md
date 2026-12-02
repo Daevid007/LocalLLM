@@ -49,10 +49,11 @@ Colab Secrets:
 All four are required — none has a fallback, because silently substituting a different
 model would mean benchmarking something other than what you think is loaded.
 
-**Secrets are attached per notebook, not per account.** A notebook sees the secrets
-that existed when it was created; one created later has to be ticked for it under
-Add-ons → Secrets. When a secret is missing, `host.py` prints which ones that notebook
-*can* read, so there is no guessing about what to tick.
+**Secrets are attached per notebook, and a new notebook inherits none of them.** A
+kernel created by `kernels push` starts with zero secrets attached, whatever already
+exists on the account — tick all four for it once under Add-ons → Secrets. There is no
+API for this; it is the one irreducible manual step. A missing secret reports which
+ones the notebook *can* read, so there is nothing to guess.
 
 `PROXY_TOKEN` is deliberately fixed, not generated per session: every client is
 configured with it, so rotating it means reconfiguring all of them.
@@ -88,9 +89,9 @@ third of it.
 `davidsarris11/localllm-host`, created by `kernels push` and kept separate from the
 older `ollama-ngrok-openwebui` notebook, which is left untouched.
 
-`push` also *runs* the kernel, so it is both deploy and start. Secrets, though, are
-per notebook and there is no API for them: a new secret must be ticked for this
-notebook in the UI once.
+`push` also *runs* the kernel, so it is both deploy and start. Secrets are the
+exception: per notebook, no API, so all four must be ticked for this notebook in the
+UI once before the first successful run.
 
 ## OpenWebUI on the Pi
 

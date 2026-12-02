@@ -96,6 +96,12 @@ def _colab_secrets(names: list[str]) -> dict[str, str | None]:
     return out
 
 
+class MissingSecret(RuntimeError):
+    """Raised, not sys.exit'd: IPython's %run swallows SystemExit, so an exit here
+    let the notebook sail past a fatal failure and report an unrelated error from a
+    later cell instead."""
+
+
 def get_secret(name: str) -> str:
     values = read_secrets()
     if values.get(name):
@@ -103,10 +109,11 @@ def get_secret(name: str) -> str:
     # Name what IS readable: on Kaggle the fix is ticking this secret for this
     # notebook, and knowing which others it already sees makes that unambiguous.
     have = [n for n, v in values.items() if v]
-    sys.exit(f"missing secret {name}\n"
-             f"  this notebook can read: {', '.join(have) or '(none)'}\n"
-             f"  fix: open the notebook > Add-ons > Secrets and tick {name} "
-             f"(or export {name}=...)")
+    raise MissingSecret(
+        f"missing secret {name}\n"
+        f"  this notebook can read: {', '.join(have) or '(none)'}\n"
+        f"  fix: open the notebook > Add-ons > Secrets and tick {name} "
+        f"(or export {name}=...)")
 
 
 def install() -> None:
@@ -146,7 +153,7 @@ def main() -> str:
     pull = subprocess.run(["ollama", "pull", model], env=env,
                           capture_output=True, text=True)
     if pull.returncode != 0:
-        sys.exit(f"ollama pull {model} failed:\n{pull.stderr[-1000:]}")
+        raise RuntimeError(f"ollama pull {model} failed:\n{pull.stderr[-1000:]}")
 
     proxy_env = {**os.environ,
                  "PROXY_TOKEN": proxy_token,
