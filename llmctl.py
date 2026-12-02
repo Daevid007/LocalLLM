@@ -83,7 +83,10 @@ def bench(args) -> None:
                "output": output}
         rows.append(row)
         mark = {True: "pass", False: "FAIL", None: "----"}[row["passed"]]
-        print(f"{mark}  {row['id']:<24} {row['latency_s']:>6.2f}s  {row['tokens'] or '?'} tok")
+        # flush: stdout is block-buffered when piped, which hides all progress
+        # until a multi-minute benchmark finishes
+        print(f"{mark}  {row['id']:<24} {row['latency_s']:>6.2f}s  {row['tokens'] or '?'} tok",
+              flush=True)
 
     judged = [r for r in rows if r["passed"] is not None]
     passed = sum(r["passed"] for r in judged)
