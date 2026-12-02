@@ -103,3 +103,28 @@ work you actually delegate — the shipped ten are a starting skeleton, not a re
 ```bash
 python3 tests/test_llmctl.py   # checks the scoring and the case file
 ```
+
+## Kaggle API auth
+
+On the Pi, once: `kaggle auth login` (OAuth, nothing to store), or export real
+`KAGGLE_USERNAME` / `KAGGLE_KEY`.
+
+In a Claude Code cloud session the real token lives in the environment's network
+secrets and is injected by the proxy, so the CLI only needs placeholders:
+
+```bash
+export KAGGLE_USERNAME=proxy-injected KAGGLE_KEY=proxy-injected
+```
+
+The CLI's newer `KAGGLE_API_TOKEN` path does **not** work there: it introspects the
+token by sending it in the request *body*, which the proxy cannot rewrite. The legacy
+variables skip that check and put the credential in a header, which it can.
+
+## Gotchas
+
+- **Secrets cannot be attached by `kernels push`.** Attach `NGROK_TOKEN`,
+  `NGROK_DOMAIN` and `PROXY_TOKEN` once in the notebook's Add-ons → Secrets, in the
+  Kaggle UI. After that `llmctl up` works headlessly.
+- `enable_internet` needs a phone-verified Kaggle account.
+- `llmctl down` stops the processes, not the GPU clock. Only Stop Session in the
+  Kaggle UI does that.
