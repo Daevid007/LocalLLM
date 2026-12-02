@@ -97,7 +97,7 @@ never have been reached. Current usage:
 python3 -c "from kaggle import api; from kagglesdk.kernels.types.kernels_api_service import ApiGetAcceleratorQuotaStatisticsRequest as Q; print(api.build_kaggle_client().__enter__().kernels.kernels_api_client.get_accelerator_quota_statistics(Q()))"
 ```
 
-## Start, stop, deploy
+## Start and stop
 
 | Command | API call | Notes |
 |---|---|---|

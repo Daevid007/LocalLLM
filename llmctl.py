@@ -108,37 +108,36 @@ def _kaggle_client():
 
 
 def up() -> None:
-    """Allocate a Kaggle session on the existing kernel.
+    """Start the host by pushing the notebook. Push IS the start button.
 
-    KNOWN BROKEN as a way to start the host: create-session allocates a session
-    but does not execute the notebook -- observed burning GPU time with nothing
-    run and no session logs. Its request has no execution-type field, so it is
-    probably the interactive-session call.
-
-    The working start today is Save & Run All in the Kaggle UI. `kernels push`
-    is the API equivalent but appeared to detach the notebook's Secrets once,
-    which is not yet confirmed. Resolve that before trusting this command.
+    There is no run-without-push endpoint. create-session allocates a GPU
+    session but executes nothing -- it was tried, and it burns quota for no run.
+    Push replaces the notebook and queues a run of it, which is what we want,
+    but it also detaches any Kaggle Secrets: the save-kernel request has no
+    field for them. The secrets therefore live in a private dataset attached
+    through dataset_sources, which push does send. See kaggle/secrets-dataset/.
     """
-    print("WARNING: create-session allocates a GPU session but does not appear to "
-          "run the notebook.\nUse Save & Run All in the Kaggle UI until this is "
-          "resolved; `llmctl down` cancels what this starts.", file=sys.stderr)
-    from kagglesdk.kernels.types.kernels_api_service import ApiCreateKernelSessionRequest
-
-    request = ApiCreateKernelSessionRequest()
-    request.slug = KERNEL
-    request.machine_shape = os.environ.get("KAGGLE_MACHINE", "NvidiaTeslaT4")
-    request.enable_internet = True
-    with _kaggle_client() as client:
-        operation = client.kernels.kernels_api_client.create_kernel_session(request)
-    session_id = json.loads(str(operation)).get("metadata", {}).get("kernelSessionId")
-    if session_id:
-        SESSION_FILE.write_text(str(session_id))
-    print(f"started session {session_id} on {KERNEL}\n"
-          f"model pull takes a few minutes — `llmctl status` until it answers")
+    meta = json.loads((ROOT / "kaggle" / "kernel-metadata.json").read_text())
+    if not meta.get("dataset_sources"):
+        print("WARNING: kernel-metadata.json lists no dataset_sources, so the "
+              "pushed run\nwill have no credentials -- push detaches Kaggle "
+              "Secrets. Create the secrets\ndataset first: see "
+              "kaggle/secrets-dataset/README.md.", file=sys.stderr)
+        if input("push anyway? [y/N] ").strip().lower() != "y":
+            sys.exit("cancelled")
+    subprocess.run(["kaggle", "kernels", "push", "-p", str(ROOT / "kaggle")], check=True)
+    print("pushed; the run is queued.\n"
+          "the model pull takes a few minutes -- `llmctl status` until it answers")
 
 
 def down() -> None:
-    """Ask the host to tear itself down; cancel the Kaggle session if it cannot."""
+    """Ask the host to tear itself down; cancel the Kaggle session if it cannot.
+
+    A push-started run records no session id -- the API does not hand one back,
+    and no call reports the session of a running kernel. So the cancel fallback
+    only fires for a session whose id something wrote to SESSION_FILE; otherwise
+    a run that died before the proxy came up has to be stopped in the UI.
+    """
     try:
         print(json.dumps(call("/admin/shutdown", {}), indent=2))
         return
@@ -157,24 +156,13 @@ def down() -> None:
     SESSION_FILE.unlink(missing_ok=True)
 
 
-def deploy() -> None:
-    """Push the notebook itself. Rarely needed, and it costs you the Secrets."""
-    print("WARNING: push replaces the notebook and detaches its Kaggle Secrets.\n"
-          "You must re-tick all four under Add-ons > Secrets afterwards.\n"
-          "The notebook clones this repo at runtime, so code changes need no push.")
-    if input("push anyway? [y/N] ").strip().lower() != "y":
-        sys.exit("cancelled")
-    subprocess.run(["kaggle", "kernels", "push", "-p", str(ROOT / "kaggle")], check=True)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(prog="llmctl", description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status")  # falls back to kernel status when the host is down
     sub.add_parser("down")    # /admin/shutdown, else cancel the Kaggle session
-    sub.add_parser("up")      # create-session on the existing kernel
-    sub.add_parser("deploy")  # push the notebook; detaches Secrets, asks first
+    sub.add_parser("up")      # push the notebook, which queues a run of it
 
     p_ask = sub.add_parser("ask")
     p_ask.add_argument("prompt")
@@ -199,8 +187,6 @@ def main() -> None:
         down()
     elif args.cmd == "up":
         up()
-    elif args.cmd == "deploy":
-        deploy()
     elif args.cmd == "ask":
         system = pathlib.Path(args.system).read_text() if args.system else None
         output, usage = ask(args.prompt, system, args.model)

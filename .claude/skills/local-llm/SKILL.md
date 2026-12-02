@@ -43,11 +43,12 @@ llmctl up      # starts the Kaggle GPU session (model pull takes a few minutes)
 llmctl down    # host tears itself down, or the session is cancelled
 ```
 
-`up` uses Kaggle's create-session, which does not touch the notebook. Never run
-`llmctl deploy` (`kernels push`) to start it: push detaches the notebook's Kaggle
-Secrets and the API cannot reattach them, so the next run fails and the user has to
-fix it by hand in the UI. Code changes need no push — the notebook clones the repo at
-runtime.
+`up` pushes the notebook, which is the only way to make Kaggle execute one from the
+API — `create-session` allocates a GPU and runs nothing. Push detaches any Kaggle
+Secrets the notebook had, so credentials come from a private dataset attached through
+`dataset_sources`; `host.py` reads Secrets first and that dataset second, so UI runs
+and pushed runs both work. Code changes need no push — the notebook clones the repo at
+runtime — but pushing is harmless, and it is how a run gets started.
 
 `down` asks the host to tear itself down, which ends the Kaggle session cleanly, and
 falls back to cancelling the session if the host never came up. The host also
