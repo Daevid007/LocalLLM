@@ -60,7 +60,7 @@ starting a kernel spends the user's limited weekly GPU hours.
 ## Compare models and prompts
 
 ```bash
-llmctl bench --system prompts/summarizer.md --model qwen3:8b-q4_K_M
+llmctl bench --system prompts/summarizer.md --model qwen3.8:27b-q4_K_M
 ```
 
 Runs `bench/cases.jsonl`, scores by substring or regex where a case states one, and

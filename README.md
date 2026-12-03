@@ -149,7 +149,7 @@ ln -s ~/repos/LocalLLM/.claude/skills/local-llm ~/.claude/skills/local-llm
 ## Benchmarking
 
 ```bash
-llmctl bench --system prompts/summarizer.md --model qwen3:8b-q4_K_M
+llmctl bench --system prompts/summarizer.md --model qwen3.8:27b-q4_K_M
 ```
 
 Scores `bench/cases.jsonl` by substring or regex where a case states an expectation, and

@@ -7,7 +7,7 @@ Colab Secrets, or plain env vars:
     PROXY_TOKEN    bearer token every client uses -- choose once, keep it
     NGROK_DOMAIN   reserved ngrok domain, without https://
     MODEL          ollama model tag, e.g. qwen3.8:27b-q4_K_M
-    HOST_TTL_HOURS optional, read by auth_proxy, defaults to 11
+    HOST_TTL_HOURS optional, read by auth_proxy, defaults to 5
 
 On Kaggle a secret is attached per notebook, not per account: a notebook sees the
 secrets that existed when it was created, but a secret created later must be ticked

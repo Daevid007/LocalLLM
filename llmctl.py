@@ -22,7 +22,7 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).parent
-DEFAULT_MODEL = os.environ.get("LLM_MODEL", "qwen3:8b-q4_K_M")
+DEFAULT_MODEL = os.environ.get("LLM_MODEL", "qwen3.8:27b-q4_K_M")
 KERNEL = json.loads((ROOT / "kaggle" / "kernel-metadata.json").read_text())["id"]
 SESSION_FILE = ROOT / ".llmctl-session"  # so `down` can cancel a session that never came up
 
