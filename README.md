@@ -184,7 +184,8 @@ So: *delegation to a local model* — yes, that is what the skill is for.
 
 Measured results and the reasoning behind the current setup live in
 [`docs/findings.md`](docs/findings.md). Read that before changing the model or
-re-litigating how the host is started.
+re-litigating how the host is started. Deferred work is in
+[`docs/todo.md`](docs/todo.md).
 
 
 ```bash
