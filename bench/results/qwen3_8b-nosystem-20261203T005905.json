@@ -1,0 +1,76 @@
+{
+  "model": "qwen3:8b",
+  "system": null,
+  "rows": [
+    {
+      "id": "extract-json",
+      "latency_s": 89.88,
+      "tokens": 284,
+      "passed": true,
+      "output": "{\"name\": \"The Pragmatic Programmer\", \"year\": 1999}"
+    },
+    {
+      "id": "classify-sentiment",
+      "latency_s": 13.5,
+      "tokens": 295,
+      "passed": false,
+      "output": "Frustrating"
+    },
+    {
+      "id": "follow-format",
+      "latency_s": 9.59,
+      "tokens": 232,
+      "passed": true,
+      "output": "- Red  \n- Yellow  \n- Blue"
+    },
+    {
+      "id": "arith-units",
+      "latency_s": 153.53,
+      "tokens": 3622,
+      "passed": false,
+      "output": "To determine how many hours are left, we need to understand the context of the problem clearly.\n\nThe phrase **\"A GPU session costs 30 hours per week\"** suggests that each session is associated with 30 hours of GPU time per week. This likely means that **each session is allocated 30 hours per week**.\n\nYou have used **4 sessions**, and each of those sessions has consumed **11 hours** of GPU time. Therefore, the total GPU time used is:\n\n$$\n4 \\times 11 = 44 \\text{ hours}\n$$\n\nIf each session is allocated 30 hours per week, then the total GPU time available for 4 sessions is:\n\n$$\n4 \\times 30 = 120 \\text{ hours}\n$$\n\nNow, subtract the hours used from the total available to find the remaining hours:\n\n$$\n120 - 44 = 76\n$$\n\n### Final Answer:\n76"
+    },
+    {
+      "id": "admit-unknown",
+      "latency_s": 11.15,
+      "tokens": 243,
+      "passed": true,
+      "output": "UNKNOWN"
+    },
+    {
+      "id": "code-fix",
+      "latency_s": 54.07,
+      "tokens": 1311,
+      "passed": true,
+      "output": "def avg(xs):\n    if not xs:\n        return 0\n    return sum(xs) / len(xs)"
+    },
+    {
+      "id": "extract-ids",
+      "latency_s": 14.28,
+      "tokens": 346,
+      "passed": true,
+      "output": "PROJ-12, PROJ-9, OPS-77"
+    },
+    {
+      "id": "summarize-log",
+      "latency_s": 11.68,
+      "tokens": 284,
+      "passed": null,
+      "output": "Ollama server started, pulled Qwen3:8b, bound to 0.0.0.0:11435, ngrok tunnel open, served 3 completions, TTL expired, teardown."
+    },
+    {
+      "id": "german-reply",
+      "latency_s": 10.21,
+      "tokens": 248,
+      "passed": null,
+      "output": "Ein GPU-Host ben\u00f6tigt ein Zeitlimit, um Ressourcen effizient zu verwalten, Systemabst\u00fcrze zu verhindern und die Nutzung zu kontrollieren, insbesondere bei lang laufenden oder unerwarteten Prozessen."
+    },
+    {
+      "id": "long-instruction",
+      "latency_s": 11.69,
+      "tokens": 246,
+      "passed": true,
+      "output": "Add route to auth proxy for remote shutdown"
+    }
+  ]
+}

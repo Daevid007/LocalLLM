@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Control and query the hosted model. Stdlib only, so it runs anywhere.
 
-    export LOCAL_LLM_URL=https://<your-domain>.ngrok-free.dev
-    export LOCAL_LLM_TOKEN=<the PROXY_TOKEN you chose>
+Config comes from the environment, or from ~/.config/localllm.env when this is
+run from outside the repo (see `install.sh`):
+
+    LOCAL_LLM_URL=https://<your-domain>.ngrok-free.dev
+    LOCAL_LLM_TOKEN=<the PROXY_TOKEN you chose>
 
     llmctl status
     llmctl ask "summarise this" --system prompts/summarizer.md
     llmctl bench --system prompts/summarizer.md
-    llmctl up          # start the Kaggle GPU session (does not touch the notebook)
+    llmctl up          # push the notebook, which queues a run of it on a GPU
     llmctl down        # tear the host down, or cancel the session if it never came up
 """
 import argparse
@@ -21,7 +24,29 @@ import time
 import urllib.error
 import urllib.request
 
-ROOT = pathlib.Path(__file__).parent
+
+def _load_env_file() -> None:
+    """Read ~/.config/localllm.env so this works from any repo, not just this one.
+
+    Real environment variables win, so a shell export still overrides the file.
+    """
+    path = pathlib.Path(os.environ.get(
+        "LOCALLLM_ENV", pathlib.Path.home() / ".config" / "localllm.env"))
+    if not path.is_file():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
+_load_env_file()
+
+# resolve(): this file is meant to be symlinked onto PATH, and a bare .parent
+# would then point at ~/bin and lose prompts/, bench/ and the kernel metadata.
+ROOT = pathlib.Path(__file__).resolve().parent
 DEFAULT_MODEL = os.environ.get("LLM_MODEL", "qwen3.8:27b-q4_K_M")
 KERNEL = json.loads((ROOT / "kaggle" / "kernel-metadata.json").read_text())["id"]
 SESSION_FILE = ROOT / ".llmctl-session"  # so `down` can cancel a session that never came up

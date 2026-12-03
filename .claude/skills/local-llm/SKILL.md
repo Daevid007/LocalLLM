@@ -57,6 +57,17 @@ self-destructs after `HOST_TTL_HOURS` (default 5, just under Kaggle's 6h-per-ses
 If `llmctl status` says the host is unreachable, say so and ask before starting one —
 starting a kernel spends the user's limited weekly GPU hours.
 
+## Which model
+
+`qwen3.8:27b-q4_K_M`, the default. Measured 2026-12-03 against `qwen3:8b` on
+`bench/cases.jsonl`: the 27B scored 8/8 with an 11.9s median, the 8B scored 6/8 with a
+13.5s median and twice the wall clock. A smaller model is **not** the way to make bulk
+work faster here — it burns far more reasoning tokens flailing. Do not switch models to
+chase speed without a benchmark showing it helps; `docs/findings.md` has the numbers.
+
+First call after a start takes ~3 min while 19GB loads into VRAM. That is normal, not a
+hang. Steady state is ~12 tok/s.
+
 ## Compare models and prompts
 
 ```bash

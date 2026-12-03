@@ -127,26 +127,65 @@ a bearer token):
 Because `PROXY_TOKEN` and the reserved domain are both fixed, this is configured once and
 survives every restart of the Kaggle kernel.
 
-## From other repos
+## From other repos, and from other machines
+
+One command makes `llmctl` and the Claude Code skill available everywhere on a
+machine. It only makes symlinks, so `git pull` here updates both:
+
+```bash
+./install.sh
+```
+
+It links `llmctl` into `~/.local/bin`, links the skill into `~/.claude/skills/`, and
+writes `~/.config/localllm.env` for you to fill in. `llmctl` reads that file from any
+directory, so no repo needs its own `.env`. Real environment variables still win, so
+a shell `export` overrides it.
+
+Pure `ln` and `mkdir` — no downloads, no package manager — so it behaves the same on
+macOS and on Linux/ARM (the Pi).
+
+**Scope of the skill.** A skill under this repo's `.claude/skills/` is only visible to
+sessions working *in this repo*. The symlink into `~/.claude/skills/` is what makes it
+load in every project on that machine — Trading, Kickbase, SmartHome, Airflow. It does
+**not** follow you to other machines or to Claude Code cloud sessions; run
+`./install.sh` once per machine.
+
+For code rather than Claude, the endpoint is plain OpenAI-compatible:
 
 ```bash
 pip install openai
-export LOCAL_LLM_URL=... LOCAL_LLM_TOKEN=...
 ```
 
 ```python
+import os
 from openai import OpenAI
 llm = OpenAI(base_url=f"{os.environ['LOCAL_LLM_URL']}/v1",
              api_key=os.environ["LOCAL_LLM_TOKEN"])
 ```
 
-To give Claude Code the Skill in every repo on the Pi:
+## Can the hosted model be a Claude Code subagent?
 
-```bash
-ln -s ~/repos/LocalLLM/.claude/skills/local-llm ~/.claude/skills/local-llm
-```
+No, and the distinction matters.
+
+A Claude Code **subagent** is a Claude model with its own context window, spawned by
+the Agent tool. You cannot point one at a third-party endpoint — subagents run Claude,
+full stop.
+
+What this repo gives you instead is a **tool**: the `local-llm` skill teaches Claude
+when to shell out to `llmctl ask`, so Claude keeps the judgement and hands the mini
+model the bulk mechanical work. That is the right split anyway. The mini model is
+roughly 100x cheaper per token and good enough for "classify these 400 log lines";
+it is not good enough to be trusted with the reasoning about what to do with them.
+
+So: *delegation to a local model* — yes, that is what the skill is for.
+*A subagent that is the local model* — not a thing Claude Code supports.
 
 ## Benchmarking
+
+Measured results and the reasoning behind the current setup live in
+[`docs/findings.md`](docs/findings.md). Read that before changing the model or
+re-litigating how the host is started.
+
 
 ```bash
 llmctl bench --system prompts/summarizer.md --model qwen3.8:27b-q4_K_M
