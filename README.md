@@ -67,7 +67,8 @@ guess.
 `PROXY_TOKEN` is deliberately fixed, not generated per session: every client is
 configured with it, so rotating it means reconfiguring all of them.
 
-Client side: `LOCAL_LLM_URL`, `LOCAL_LLM_TOKEN` — see `.env.example`.
+Client side: `LOCAL_LLM_URL`, `LOCAL_LLM_TOKEN`, in `~/.config/localllm.env`
+(created by `./install.sh`; `.env.example` lists the keys but is never read).
 
 ## Runbook
 

@@ -22,7 +22,8 @@ invent fields; the prompts in `prompts/` push back on that but do not prevent it
 
 ## Use it
 
-Requires `LOCAL_LLM_URL` and `LOCAL_LLM_TOKEN` (see `.env.example`). From any repo:
+Requires `LOCAL_LLM_URL` and `LOCAL_LLM_TOKEN`, which live in
+`~/.config/localllm.env` and are picked up from any directory. From any repo:
 
 ```bash
 llmctl status                                    # is the host up, how long until its TTL

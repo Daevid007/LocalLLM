@@ -59,7 +59,8 @@ class HostDown(Exception):
 def call(path: str, payload: dict | None = None, timeout: int = 600) -> dict:
     url, token = os.environ.get("LOCAL_LLM_URL"), os.environ.get("LOCAL_LLM_TOKEN")
     if not url or not token:
-        sys.exit("set LOCAL_LLM_URL and LOCAL_LLM_TOKEN (see .env.example)")
+        sys.exit("set LOCAL_LLM_URL and LOCAL_LLM_TOKEN in ~/.config/localllm.env\n"
+                 "  (run ./install.sh to create it; .env.example shows the keys)")
     # A bare domain is the obvious thing to paste into the config, and urllib
     # answers it with a twelve-frame "unknown url type" traceback. Assume https.
     if not url.startswith(("http://", "https://")):
