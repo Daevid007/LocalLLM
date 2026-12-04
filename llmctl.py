@@ -60,6 +60,13 @@ def call(path: str, payload: dict | None = None, timeout: int = 600) -> dict:
     url, token = os.environ.get("LOCAL_LLM_URL"), os.environ.get("LOCAL_LLM_TOKEN")
     if not url or not token:
         sys.exit("set LOCAL_LLM_URL and LOCAL_LLM_TOKEN (see .env.example)")
+    # A bare domain is the obvious thing to paste into the config, and urllib
+    # answers it with a twelve-frame "unknown url type" traceback. Assume https.
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    if " " in url.strip():
+        sys.exit(f"LOCAL_LLM_URL contains a space: {url!r}\n"
+                 "  it should be just the host, e.g. https://your-domain.ngrok-free.dev")
     data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(
         url.rstrip("/") + path, data=data,
