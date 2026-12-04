@@ -133,9 +133,29 @@ def bench(args) -> None:
     print(f"wrote {out}")
 
 
+def _kaggle_cli(*args: str, check: bool = False) -> int:
+    """Run the Kaggle CLI, or explain that it is not installed.
+
+    `ask`, `bench` and `down` need nothing but the stdlib, so the CLI is a
+    reasonable thing for a machine not to have. Saying so beats a FileNotFoundError
+    traceback from deep inside subprocess.
+    """
+    try:
+        return subprocess.run(["kaggle", *args], check=check).returncode
+    except FileNotFoundError:
+        sys.exit("the kaggle CLI is not installed, so this command cannot run.\n"
+                 "  install it:  pipx install kaggle   (or: pip install --user kaggle)\n"
+                 "  then log in: kaggle auth login\n"
+                 "  `llmctl ask`, `bench` and `down` do not need it.")
+
+
 def _kaggle_client():
     """The Kaggle SDK client, authenticated the way the CLI does."""
-    from kaggle import api  # imported here so ask/bench/status stay stdlib-only
+    try:
+        from kaggle import api  # imported here so ask/bench/status stay stdlib-only
+    except ImportError:
+        sys.exit("the kaggle package is not installed, so this command cannot run.\n"
+                 "  install it:  pipx install kaggle   (or: pip install --user kaggle)")
     return api.build_kaggle_client()
 
 
@@ -157,7 +177,7 @@ def up() -> None:
               "kaggle/secrets-dataset/README.md.", file=sys.stderr)
         if input("push anyway? [y/N] ").strip().lower() != "y":
             sys.exit("cancelled")
-    subprocess.run(["kaggle", "kernels", "push", "-p", str(ROOT / "kaggle")], check=True)
+    _kaggle_cli("kernels", "push", "-p", str(ROOT / "kaggle"), check=True)
     print("pushed; the run is queued.\n"
           "the model pull takes a few minutes -- `llmctl status` until it answers")
 
@@ -213,7 +233,7 @@ def main() -> None:
         except HostDown as exc:
             # The useful next question is always "is the kernel even running?"
             print(f"{exc}\n\nkernel {KERNEL}:", file=sys.stderr)
-            subprocess.run(["kaggle", "kernels", "status", KERNEL])
+            _kaggle_cli("kernels", "status", KERNEL)
             sys.exit(1)
     elif args.cmd == "down":
         down()
