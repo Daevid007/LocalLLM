@@ -94,3 +94,22 @@ Subagents run Claude models. There is no way to point one at an OpenAI-compatibl
 third-party endpoint. The local model is reached as a *tool* instead — see the
 `local-llm` skill. This is the better split regardless: Claude keeps the judgement,
 the mini model does the bulk transformation.
+
+## Installing the Kaggle CLI with pipx (2026-12-04)
+
+`kaggle` 2.2.5 imports `six` without declaring it, so a pipx install -- which is
+correctly isolated -- dies with `ModuleNotFoundError: No module named 'six'` on every
+invocation. A `pip install` into a shared environment usually gets away with it because
+something else already pulled `six` in.
+
+```bash
+pipx install kaggle && pipx inject kaggle six
+```
+
+Debian 13 (Raspberry Pi OS trixie) marks system Python as externally managed, so plain
+`pip install --user kaggle` is refused. Use pipx, or a venv with a symlink onto PATH.
+Avoid `--break-system-packages`.
+
+`llmctl` needs the CLI only for `up` (and the `status` fallback when the host is down).
+`ask`, `bench` and `down` are stdlib-only, so a machine that merely uses the model needs
+none of this.

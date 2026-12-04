@@ -134,19 +134,28 @@ def bench(args) -> None:
 
 
 def _kaggle_cli(*args: str, check: bool = False) -> int:
-    """Run the Kaggle CLI, or explain that it is not installed.
+    """Run the Kaggle CLI, or explain what is wrong with it.
 
     `ask`, `bench` and `down` need nothing but the stdlib, so the CLI is a
-    reasonable thing for a machine not to have. Saying so beats a FileNotFoundError
-    traceback from deep inside subprocess.
+    reasonable thing for a machine not to have -- and when it is there it still
+    fails in two ordinary ways, a missing dependency and missing credentials.
+    All three deserve a sentence rather than a traceback.
     """
     try:
-        return subprocess.run(["kaggle", *args], check=check).returncode
+        code = subprocess.run(["kaggle", *args]).returncode
     except FileNotFoundError:
         sys.exit("the kaggle CLI is not installed, so this command cannot run.\n"
-                 "  install it:  pipx install kaggle   (or: pip install --user kaggle)\n"
-                 "  then log in: kaggle auth login\n"
+                 "  install it:  pipx install kaggle\n"
+                 "  then add a token: kaggle.com > Settings > API > Create New Token,\n"
+                 "                    saved as ~/.kaggle/kaggle.json (chmod 600)\n"
                  "  `llmctl ask`, `bench` and `down` do not need it.")
+    if code and check:
+        sys.exit(f"`kaggle {' '.join(args)}` failed (exit {code}); its output is above.\n"
+                 "  ModuleNotFoundError: pipx isolates the venv and kaggle 2.2.5 does\n"
+                 "    not declare every dependency -- `pipx inject kaggle six` fixes it.\n"
+                 "  401/403 or 'credentials': put a token at ~/.kaggle/kaggle.json,\n"
+                 "    or export KAGGLE_USERNAME and KAGGLE_KEY.")
+    return code
 
 
 def _kaggle_client():
