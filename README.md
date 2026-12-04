@@ -206,8 +206,16 @@ Neither test needs a running host, a GPU or network.
 
 ## Kaggle API auth
 
-On the Pi, once: `kaggle auth login` (OAuth, nothing to store), or export real
-`KAGGLE_USERNAME` / `KAGGLE_KEY`.
+Three ways, pick one — having two live is how you end up unsure which is in use:
+
+1. **`~/.kaggle/kaggle.json`** (`chmod 600`), from kaggle.com → Settings → API →
+   Create New Token. Conventional, and every caller sees it, not just `llmctl`.
+2. **`KAGGLE_USERNAME` / `KAGGLE_KEY` in `~/.config/localllm.env`.** `llmctl` loads
+   that file into its own environment, and subprocesses inherit it, so `up` and the
+   `status` fallback authenticate. Verified. The limit: running `kaggle` directly in a
+   shell does not see it. `chmod 600` — the key is the API equivalent of the password.
+3. `kaggle auth login` (OAuth, nothing stored) — awkward on a headless Pi, since it
+   wants a browser.
 
 `llmctl status` shells out to the CLI when the host does not answer, so it needs these
 too.
