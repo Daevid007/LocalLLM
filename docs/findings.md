@@ -113,3 +113,21 @@ Avoid `--break-system-packages`.
 `llmctl` needs the CLI only for `up` (and the `status` fallback when the host is down).
 `ask`, `bench` and `down` are stdlib-only, so a machine that merely uses the model needs
 none of this.
+
+## Kaggle credentials: only KAGGLE_API_TOKEN (2026-12-04)
+
+`kaggle` 2.2.5 reads **only** `KAGGLE_API_TOKEN` (a value, or a path to a file holding
+one), then `~/.kaggle/access_token`, then `~/.kaggle/access_token.txt`, plus OAuth via
+`kaggle auth login`. `KAGGLE_USERNAME` / `KAGGLE_KEY` and `~/.kaggle/kaggle.json` are
+the pre-2.2 scheme and are gone: the strings do not appear anywhere in the installed
+SDK. `kagglesdk/kaggle_env.py:get_access_token_from_env` is the whole story.
+
+This was mis-documented here for a while, because in a Claude Code cloud session
+`KAGGLE_USERNAME=proxy-injected KAGGLE_KEY=proxy-injected` *appears* to authenticate.
+It does not. The environment's network secrets inject a real `Authorization` header for
+kaggle.com and the CLI's own auth never runs; the variables are ignored placeholders.
+That arrangement does not transfer to a real machine.
+
+Conversely `KAGGLE_API_TOKEN` is the wrong choice inside such a session: the SDK
+introspects that token by sending it in the request *body*, which a header-rewriting
+proxy cannot substitute.

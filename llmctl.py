@@ -147,15 +147,16 @@ def _kaggle_cli(*args: str, check: bool = False) -> int:
     except FileNotFoundError:
         sys.exit("the kaggle CLI is not installed, so this command cannot run.\n"
                  "  install it:  pipx install kaggle\n"
-                 "  then add a token: kaggle.com > Settings > API > Create New Token,\n"
-                 "                    saved as ~/.kaggle/kaggle.json (chmod 600)\n"
+                 "  then add a token: kaggle.com/settings/api > Generate New Token,\n"
+                 "                    saved as ~/.kaggle/access_token (chmod 600)\n"
                  "  `llmctl ask`, `bench` and `down` do not need it.")
     if code and check:
         sys.exit(f"`kaggle {' '.join(args)}` failed (exit {code}); its output is above.\n"
                  "  ModuleNotFoundError: pipx isolates the venv and kaggle 2.2.5 does\n"
                  "    not declare every dependency -- `pipx inject kaggle six` fixes it.\n"
-                 "  401/403 or 'credentials': put a token at ~/.kaggle/kaggle.json,\n"
-                 "    or export KAGGLE_USERNAME and KAGGLE_KEY.")
+                 "  'Authentication required': kaggle 2.2.5 reads KAGGLE_API_TOKEN or\n"
+                 "    ~/.kaggle/access_token -- NOT KAGGLE_USERNAME/KAGGLE_KEY, not\n"
+                 "    kaggle.json. Generate one at kaggle.com/settings/api.")
     return code
 
 

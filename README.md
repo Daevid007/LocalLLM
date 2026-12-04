@@ -207,30 +207,45 @@ Neither test needs a running host, a GPU or network.
 
 ## Kaggle API auth
 
-Three ways, pick one — having two live is how you end up unsure which is in use:
+**`kaggle` 2.2.5 does not read `KAGGLE_USERNAME` / `KAGGLE_KEY`, and does not read
+`~/.kaggle/kaggle.json`.** Those are the pre-2.2 scheme and they are gone. Grep the
+installed SDK if you doubt it: `kagglesdk/kaggle_env.py` names only the paths below,
+and the CLI's own auth error lists only these too.
 
-1. **`~/.kaggle/kaggle.json`** (`chmod 600`), from kaggle.com → Settings → API →
-   Create New Token. Conventional, and every caller sees it, not just `llmctl`.
-2. **`KAGGLE_USERNAME` / `KAGGLE_KEY` in `~/.config/localllm.env`.** `llmctl` loads
-   that file into its own environment, and subprocesses inherit it, so `up` and the
-   `status` fallback authenticate. Verified. The limit: running `kaggle` directly in a
-   shell does not see it. `chmod 600` — the key is the API equivalent of the password.
-3. `kaggle auth login` (OAuth, nothing stored) — awkward on a headless Pi, since it
-   wants a browser.
+What it reads, in this order:
 
-`llmctl status` shells out to the CLI when the host does not answer, so it needs these
-too.
+1. `KAGGLE_API_TOKEN` — the token itself, *or* a path to a file holding it.
+2. `~/.kaggle/access_token`
+3. `~/.kaggle/access_token.txt`
 
-In a Claude Code cloud session the real token lives in the environment's network
-secrets and is injected by the proxy, so the CLI only needs placeholders:
+Plus `kaggle auth login`, an OAuth flow that caches credentials for you. Nothing to
+store, but it wants a browser, which is awkward over SSH to a Pi.
+
+So on the Pi: generate a token at <https://www.kaggle.com/settings/api> → *Generate New
+Token*, then either put it at `~/.kaggle/access_token` (every caller sees it) or set
+`KAGGLE_API_TOKEN` in `~/.config/localllm.env` (only `kaggle` run *through* `llmctl`
+sees it, since llmctl loads that file into its own environment and subprocesses inherit
+it). Pick one — two live credentials is how you end up unsure which is in use. `chmod
+600` either way.
+
+`llmctl up` needs this, and so does the `status` fallback when the host is down.
+`ask`, `bench` and `down` are stdlib-only and need no Kaggle credentials at all.
+
+### In a Claude Code cloud session
+
+Different mechanism entirely: the real credential lives in the environment's network
+secrets and the agent proxy injects it as an `Authorization` header on requests to
+kaggle.com. The CLI's own auth never runs, so placeholders are enough:
 
 ```bash
 export KAGGLE_USERNAME=proxy-injected KAGGLE_KEY=proxy-injected
 ```
 
-The CLI's newer `KAGGLE_API_TOKEN` path does **not** work there: it introspects the
-token by sending it in the request *body*, which the proxy cannot rewrite. The legacy
-variables skip that check and put the credential in a header, which it can.
+Those variable names are arbitrary leftovers — the SDK ignores them, and the proxy is
+doing the authenticating. Do not copy this pattern to a real machine; it only works
+where something upstream rewrites the header. `KAGGLE_API_TOKEN` is the wrong choice
+there, because the SDK introspects that token by sending it in the request *body*,
+which the proxy cannot rewrite.
 
 ## Gotchas
 
