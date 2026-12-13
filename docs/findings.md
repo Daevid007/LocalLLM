@@ -131,3 +131,22 @@ That arrangement does not transfer to a real machine.
 Conversely `KAGGLE_API_TOKEN` is the wrong choice inside such a session: the SDK
 introspects that token by sending it in the request *body*, which a header-rewriting
 proxy cannot substitute.
+
+## Do not re-push a queued run (2026-12-13)
+
+Kaggle runs one session per kernel, so `kernels push` while a run is `QUEUED`
+**cancels the pending run and forfeits its place in the queue**. Observed directly: a
+run that had been queued 55 minutes was re-pushed to "unstick" it, and the kernel went
+to `CANCEL_ACKNOWLEDGED` with nothing queued or running afterwards. The wait starts over
+from the back of the line.
+
+So once `llmctl up` reports the run queued, leave it alone. A long `QUEUED` is not a
+stuck run, it is GPU scarcity, and there is nothing to unstick.
+
+Queueing is free: `timeUsed` and `timeReserved` both stay at 0s for as long as a run
+waits, so the only cost of a long queue is waiting.
+
+Queue times seen so far, all for the same kernel and metadata: ~25 min, >55 min,
+>29 min. Any scheduler built on this must poll for readiness rather than sleep a fixed
+interval after `up`, and "I want the host now" is not reliably achievable on a free
+Kaggle GPU.
